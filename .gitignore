@@ -2,8 +2,11 @@
 datagen/out/
 *.parquet
 *.csv
-!datagen/samples/*.csv
 orders.jsonl
+
+# 但是：留一份小样本进仓库，让 clone 下来的人知道数据长什么样
+# 这个目录由 scripts/make_samples.py 生成
+!datagen/samples/*.csv
 
 # Python
 __pycache__/
