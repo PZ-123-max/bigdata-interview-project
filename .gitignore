@@ -28,3 +28,9 @@ docker/kafka-data/
 .vscode/
 .idea/
 *.swp
+
+# 提交信息临时文件
+_msg*.txt
+
+# 提交信息临时文件
+_msg*.txt
