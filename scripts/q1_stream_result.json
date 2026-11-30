@@ -1,0 +1,18 @@
+{
+  "experiment": "Q1-4 Flink 流模式吞吐",
+  "topic": "ods_orders_stream",
+  "rows": 1003000,
+  "parallelism": 3,
+  "checkpoint_interval": "2 s",
+  "source": "Kafka ods_orders_stream -> Paimon lake.q1_stream_out (append, bucket=3, bucket-key=order_id)",
+  "method": "t0 = 作业进入 RUNNING（REST /jobs/overview 轮询）；t1 = source vertex 累计 numRecordsIn 达到总条数（REST /jobs/{jid}/vertices/{vid}/metrics 每 0.2s 采样）。不含 JVM 启动与作业提交。",
+  "runs": [
+    { "run": 1, "job_id": "b1632bfcfb797f4a764401d67d694624", "catchup_seconds": 10.32, "throughput_rps": 97159, "steady_rps": 105430 },
+    { "run": 2, "job_id": "cd8d7d334b3e0b955239b8fcc39362f3", "catchup_seconds": 10.34, "throughput_rps": 97030, "steady_rps": 108637 },
+    { "run": 3, "job_id": "(见 _bench4.log)", "catchup_seconds": 10.36, "throughput_rps": 96809, "steady_rps": 106804 }
+  ],
+  "catchup_seconds_median": 10.34,
+  "throughput_rps_median": 97030,
+  "steady_rps_median": 106804,
+  "note": "稳态区间 = 去掉前 10% 时间后的平均吞吐，反映引擎在积压数据上的真实处理速率；全段吞吐含冷启读取阶段。"
+}

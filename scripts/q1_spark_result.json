@@ -1,0 +1,10 @@
+{
+  "cores": 16,
+  "source": "local parquet (S3A 未打通)",
+  "read_median_s": 0.175,
+  "agg_median_s": 0.189,
+  "total_median_s": 0.364,
+  "gmv": "45550615.01",
+  "expected_gmv": "45550615.01",
+  "gmv_ok": true
+}

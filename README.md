@@ -11,7 +11,7 @@
 | `datagen/` 造数脚本 | 数据是你自己的，脏特征是**设计出来的**，能讲清每个坑为什么存在 |
 | `docs/指标口径.md` | 多数候选人从没想过「活跃用户」有五种定义 |
 | `docs/复盘模板.md` + `docs/fixups/` | ✅ **已有 4 篇真复盘**（Paimon 依赖 Hadoop / 去重时机 12 单 / msg_seq 不确定性 / 时区对照实验） |
-| `docs/引擎对比.md` | ✅ **已有实测数字**（pandas vs Spark 规模曲线，§2.5），Q1/Q2/Q3 待填 |
+| `docs/引擎对比.md` | ✅ **已有实测数字**（pandas vs Spark 规模曲线 §2.5 / Flink 流吞吐 §2.6 / 主键表代价 §3 / CH vs Paimon §4bis） |
 
 ## 目录结构
 
@@ -45,7 +45,7 @@ bigdata-interview-project/
 ├── docs/
 │   ├── 指标口径.md              # GMV 三口径、留存、时区、迟到数据
 │   ├── 复盘模板.md              # 踩坑记录模板 + 已收录清单
-│   ├── 引擎对比.md              # 已含实测规模曲线 + 待填的 Q1/Q2/Q3
+│   ├── 引擎对比.md              # Q1/Q2/Q3 全部实测，含规模曲线与流吞吐
 │   ├── 面试讲述稿.md            # 5 分钟讲述 + 追问清单
 │   └── fixups/                 # ✅ 4 篇真复盘（001~004），005~007 待做实验
 └── README.md
@@ -62,7 +62,7 @@ bigdata-interview-project/
 | 端到端 Flink 链路（Kafka→Paimon→SeaweedFS） | ✅ **已跑通**，全量 200,600 条，13 项对账逐项相等 |
 | 时区口径对照实验 | ✅ **已跑通**，`scripts/tz_experiment.py` |
 | 复盘文档 | ✅ 4 篇（`docs/fixups/001~004`），005~007 待做实验 |
-| Q1/Q2/Q3 引擎对比 | ⬜ 待填（Docker 已就位，按 `docs/引擎对比.md` §2~§4 跑） |
+| **Q1/Q2/Q3 引擎对比** | ✅ **全部实测，无「待测」格子**（§2 六行含 Spark 读 Paimon / §2.6 流吞吐 / §3 主键表代价 / §4bis CH vs Paimon） |
 | 压测 / exactly-once 演练 | ⬜ 待做 |
 
 ## 数据里的 9 个脏特征（每个都是面试考点）

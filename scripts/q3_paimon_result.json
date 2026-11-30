@@ -1,0 +1,72 @@
+{
+  "q1_daily_gmv": {
+    "wall_samples_s": [
+      7.216,
+      6.873,
+      6.985
+    ],
+    "wall_median_s": 6.985,
+    "job_ms_samples": [
+      1189,
+      1190,
+      1176
+    ],
+    "job_median_ms": 1189
+  },
+  "q2_gmv_three": {
+    "wall_samples_s": [
+      7.045,
+      6.984,
+      6.776
+    ],
+    "wall_median_s": 6.984,
+    "job_ms_samples": [
+      792,
+      815,
+      765
+    ],
+    "job_median_ms": 792
+  },
+  "q3_retention": {
+    "wall_samples_s": [
+      7.63,
+      8.155,
+      7.965
+    ],
+    "wall_median_s": 7.965,
+    "job_ms_samples": [
+      1159,
+      1166,
+      1184
+    ],
+    "job_median_ms": 1166
+  },
+  "q4_top10_product": {
+    "wall_samples_s": [
+      7.46,
+      7.621,
+      7.524
+    ],
+    "wall_median_s": 7.524,
+    "job_ms_samples": [
+      1173,
+      1217,
+      1192
+    ],
+    "job_median_ms": 1192
+  },
+  "q5_skew": {
+    "wall_samples_s": [
+      7.644,
+      7.773,
+      8.108
+    ],
+    "wall_median_s": 7.773,
+    "job_ms_samples": [
+      1217,
+      1228,
+      1202
+    ],
+    "job_median_ms": 1217
+  }
+}
