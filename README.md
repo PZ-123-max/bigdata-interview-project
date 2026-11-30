@@ -10,8 +10,8 @@
 |---|---|
 | `datagen/` 造数脚本 | 数据是你自己的，脏特征是**设计出来的**，能讲清每个坑为什么存在 |
 | `docs/指标口径.md` | 多数候选人从没想过「活跃用户」有五种定义 |
-| `docs/复盘模板.md` + `docs/fixups/` | 这是「生产经验」和「玩具项目」的分界线（模板已给，内容要你自己踩出来） |
-| `docs/引擎对比.md` | ✅ **已有实测数字**（pandas vs Spark 规模曲线，§2.5），Q1/Q2/Q3 待 Docker 起后填 |
+| `docs/复盘模板.md` + `docs/fixups/` | ✅ **已有 4 篇真复盘**（Paimon 依赖 Hadoop / 去重时机 12 单 / msg_seq 不确定性 / 时区对照实验） |
+| `docs/引擎对比.md` | ✅ **已有实测数字**（pandas vs Spark 规模曲线，§2.5），Q1/Q2/Q3 待填 |
 
 ## 目录结构
 
@@ -24,7 +24,7 @@ bigdata-interview-project/
 │   └── out/                    # 生成的 CSV + _ground_truth.json（gitignore）
 ├── docker/
 │   ├── .env                    # 镜像 tag / 端口集中管理，换版本只改这里
-│   ├── docker-compose.yml      # Kafka + MinIO + Flink + ClickHouse
+│   ├── docker-compose.yml      # Kafka + SeaweedFS + Flink + ClickHouse
 │   ├── flink/Dockerfile        # Flink 镜像加装 Paimon / Kafka 连接器 / S3
 │   └── clickhouse/init/        # 建表 SQL，容器首次启动自动执行
 ├── sql/
@@ -40,13 +40,14 @@ bigdata-interview-project/
 │   ├── scale_curve.py          # 【已跑通】pandas vs Spark 规模曲线，可扫核数
 │   ├── cold_start.py           # 【已跑通】Spark 真实冷启动（每样本开新进程）
 │   ├── bench_local.py          # 【已跑通】Spark local[N] 并行度扫描
+│   ├── tz_experiment.py        # 【已跑通】时区口径对照实验（量出错误口径的代价）
 │   └── spark_compare.py        # 对比实验模板（Spark vs Flink，待 Docker）
 ├── docs/
 │   ├── 指标口径.md              # GMV 三口径、留存、时区、迟到数据
-│   ├── 复盘模板.md              # 踩坑记录模板（内容你自己填）
+│   ├── 复盘模板.md              # 踩坑记录模板 + 已收录清单
 │   ├── 引擎对比.md              # 已含实测规模曲线 + 待填的 Q1/Q2/Q3
 │   ├── 面试讲述稿.md            # 5 分钟讲述 + 追问清单
-│   └── fixups/                 # 你的复盘文件放这里（001-xxx.md）
+│   └── fixups/                 # ✅ 4 篇真复盘（001~004），005~007 待做实验
 └── README.md
 ```
 
@@ -57,10 +58,12 @@ bigdata-interview-project/
 | 造数 + 本地对账（不依赖 Docker） | ✅ **已跑通**，`local_check.py` 输出 PASS |
 | SQL / 脚本 / 文档骨架 | ✅ 已写好 |
 | **pandas vs Spark 规模曲线（真机实测）** | ✅ **已跑通**，`docs/引擎对比.md` §2.5 有真数字 |
-| Docker 环境起来 | ⬜ **未验证**（本机还没装 Docker Desktop） |
-| 端到端 Flink 链路 | ⬜ 待你装完 Docker 后跑 |
-| Q1/Q2/Q3 引擎对比 | ⬜ 待 Docker 起后填 |
-| 复盘 / 压测 | ⬜ 要你真跑出来才有内容 |
+| Docker 环境起来（5 容器） | ✅ 已跑通 |
+| 端到端 Flink 链路（Kafka→Paimon→SeaweedFS） | ✅ **已跑通**，全量 200,600 条，13 项对账逐项相等 |
+| 时区口径对照实验 | ✅ **已跑通**，`scripts/tz_experiment.py` |
+| 复盘文档 | ✅ 4 篇（`docs/fixups/001~004`），005~007 待做实验 |
+| Q1/Q2/Q3 引擎对比 | ⬜ 待填（Docker 已就位，按 `docs/引擎对比.md` §2~§4 跑） |
+| 压测 / exactly-once 演练 | ⬜ 待做 |
 
 ## 数据里的 9 个脏特征（每个都是面试考点）
 
@@ -78,28 +81,64 @@ bigdata-interview-project/
 
 > ⚠️ 第 6 条和第 9 条是**故意的坏情况**。教程项目永远假设数据准时到达、用户永远存在。
 
-## 第 1 周要做的事
+## 环境状态（本机已就位）
 
-- [ ] **装 Docker Desktop**（本机当前没有，需要先装，并开启 WSL2 后端）
-- [ ] 先跑 `python scripts/local_check.py`，**不依赖任何中间件**先理解清洗逻辑
-- [ ] ⚠️ **先单独 pull 镜像试探**，别急着 `up`：
-      ```powershell
-      docker pull apache/kafka:3.9.0
-      docker pull flink:1.20-scala_2.12
-      docker pull minio/minio:latest
-      docker pull clickhouse/clickhouse-server:24.8
-      ```
-      哪个 tag 拉不到，就改 `docker/.env` 换一个（tag 全集中在那一个文件里）。
-- [ ] `cd docker && docker compose build`（这一步要下 Paimon 和 Kafka connector 的 jar，
-      外网不通会失败，见下面 FAQ「build 卡在 curl 下 jar」那条）
-- [ ] `docker compose up -d`，等 60 秒，`docker compose ps` 应全是 healthy/running
-- [ ] 打开 <http://localhost:8081> 看 Flink UI，<http://localhost:9001> 看 MinIO（admin/admin12345）
-- [ ] `python scripts/csv_to_jsonl.py` 生成 JSONL，再 `.\scripts\replay_to_kafka.ps1` 回放
-- [ ] Flink SQL Client 依次跑 `00_init_catalog.sql` → `01_ods.sql` → `02_dwd.sql`
-- [ ] 用 `_ground_truth.json` 对账：DWD 行数必须等于 196034
+| 项 | 状态 |
+|---|---|
+| Docker Desktop | ✅ 4.100.1，引擎 29.9.3，走 WSL2 后端（20GB / 16 核） |
+| 镜像源 | ✅ `daocloud` + `aliyun` 镜像加速（Docker Hub 直连不通） |
+| 五个容器 | ✅ kafka / seaweedfs / flink-jm / flink-tm / clickhouse 全部起得来 |
+| Flink → Paimon → SeaweedFS | ✅ 实测写入成功（`hadoop-client-api` 补 HdfsConfiguration） |
+| 全量 200,600 条灌 Kafka | ✅ 1.77 秒 |
+| ODS / DWD 全量 | ✅ 各 7~10 秒跑完，与 pandas 逐项对账相等 |
+| ClickHouse ADS | ✅ 8 张表建成（含 2 个 AggregatingMergeTree + 2 个 MV） |
 
-> 本鱼提醒：这两个 `.sql` 里的 `INSERT` 是**长跑作业**，Ctrl+C 只是断开客户端，
-> 作业还在集群里跑。要真停掉得去 Flink UI 里 cancel。
+> ⚠️ **MinIO 拉不到了**（2025 年官方撤销公开分发：Docker Hub 全 tag denied、
+> dl.min.io 返回 410）。本项目改用 **SeaweedFS** 的 S3 网关替代，接口一样、
+> 内存更省（单进程）。细节见 `docker/docker-compose.yml` 里 seaweedfs 段的注释。
+
+## 启动顺序（重跑用）
+
+```powershell
+# docker 不在默认 PATH，先补上
+$env:PATH = "D:\Program\resources\bin;$env:PATH"
+
+cd docker
+docker compose up -d          # 首次会 build flink 镜像（下 Paimon + Kafka connector jar）
+docker compose ps             # 等到 kafka / seaweedfs / flink-jm / clickhouse 都是 healthy
+
+# 灌数：CSV → JSONL → Kafka
+cd ..
+python scripts\csv_to_jsonl.py --out D:\deepseek工作区\_full.jsonl
+docker cp D:\deepseek工作区\_full.jsonl lake-kafka:/tmp/full.jsonl
+docker exec lake-kafka sh -c "cat /tmp/full.jsonl | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic ods_orders --producer-property acks=1 --producer-property compression.type=snappy"
+
+# Flink SQL：建 catalog → ODS → DWD
+docker cp sql\00_init_catalog.sql lake-flink-jm:/tmp/00.sql
+docker exec lake-flink-jm /opt/flink/bin/sql-client.sh -f /tmp/00.sql
+# 01_ods.sql / 02_dwd.sql 同理
+```
+
+**访问入口**：Flink UI <http://localhost:8081>、SeaweedFS Filer <http://localhost:8888>、
+SeaweedFS Master <http://localhost:9333>、ClickHouse HTTP <http://localhost:8123>、
+Kafka 宿主机端口 **29092**（不是 9092，见下面 FAQ）。
+
+> 本鱼提醒：`01_ods.sql` / `02_dwd.sql` 默认是 **batch 模式**（有 `SET 'execution.runtime-mode'='batch'`），
+> 跑完就退出。把那一行注释掉就是长跑流作业，Ctrl+C 只断客户端，作业还在集群里跑，
+> 要真停得去 Flink UI cancel。
+
+## 环境踩过的坑（后面复现会撞上）
+
+| 坑 | 现象 | 解法 |
+|---|---|---|
+| Kafka advertised 用 `0.0.0.0` | `IllegalArgumentException: advertised.listeners cannot use the nonroutable meta-address 0.0.0.0`，容器直接 exit 1 | listeners 写 `PLAINTEXT://:9092`（主机名留空） |
+| CONTROLLER 不在 advertised 里 | KRaft quorum 起不来 | advertised 里必须同时给 `CONTROLLER://kafka:9093` |
+| Paimon 缺 hadoop 类 | `ClassNotFoundException: org.apache.hadoop.hdfs.HdfsConfiguration` | 装 `hadoop-client-api-3.3.4.jar`（不放 runtime，避免 guava 撞车） |
+| ClickHouse `Join` 引擎 + 裸 LEFT JOIN | `Code: 264 ... has incompatible type of JOIN`，容器 Exited(8) | 改成 `ANY LEFT JOIN`；改 init SQL 后必须删卷重跑 |
+| Flink SQL 文件带 BOM | `TokenMgrError: Lexical error at line 1, column 1. Encountered: "\ufeff"` | 用 `UTF8Encoding($false)` 写文件 |
+| append 表有 bucket 没 bucket-key | `You should define a 'bucket-key' for bucketed append mode` | 加 `'bucket-key' = 'order_id'` |
+| Kafka 表建在 Paimon catalog 里 | `Paimon Catalog only supports paimon tables` | 先 `USE CATALOG default_catalog` |
+| 主键表 last-write-wins 不确定 | 重跑一次 paid_orders 就差 1、金额差几十块 | 加 `msg_seq` + `'sequence.field'`，见 `docs/指标口径.md` §2.2 |
 
 ## 对账的基准（`_ground_truth.json`）
 
@@ -108,59 +147,73 @@ bigdata-interview-project/
 
 ```json
 {
-  "raw_rows": 200600,          // 脏数据总行数（含 0.3% 重复）
-  "dup_rows_dropped": 600,     // 整行重复被去掉的条数
-  "distinct_order_id": 200000, // 去重后订单数
-  "rejected_rows": 3966,       // 不可修复、落脏数据侧的行数
-  "valid_orders": 196034,      // ← DWD 行数必须等于这个
-  "gmv_valid": 45549212.17,    // ← DWD sum(amount) 必须等于这个
-  "paid_orders": 159639,       // status=PAID 且 paid_at 非空
-  "paid_gmv": 37058160.52,
-  "status_contradiction": 4929,// status=PAID 但 paid_at 为空（不剔除，只打标记）
+  "raw_rows": 200600,          // Kafka 消息条数 / ODS 行数（含 0.3% 重复）
+  "parsed_ok_rows": 196621,    // 拦截掉 3979 条脏数据后剩下的
+  "dedup_after_clean": 575,    // 拦截之后才暴露出来的重复（首条脏、次条干净）
+  "valid_orders": 196046,      // ← DWD 行数必须等于这个
+  "distinct_order_id": 196046, // DWD 里 (dt, order_id) 唯一
+  "gmv_valid": 45550615.01,    // ← DWD sum(amount) 必须等于这个
+  "rejected_rows": 3979,       // 不可修复、落脏数据侧的行数
+  "paid_orders": 159648,       // status=PAID 且 paid_at 非空
+  "paid_gmv": 37058075.83,
+  "status_contradiction": 4930,// status=PAID 但 paid_at 为空（不剔除，只打标记）
   "late_records": 3882,        // ingest_time 晚于 created_at 超过 1 天
-  "skew_top1_ratio": 0.0863    // 头部商品占比
+  "skew_top1_product": 712,
+  "skew_top1_ratio": 0.0863,   // 头部商品占比
+  "dt_count": 61
 }
 ```
 
 **对账的意义**：exactly-once 不是嘴上说的。
-DWD 的 `count(*)` 必须等于 **196034**，`sum(amount)` 必须等于 **45549212.17**。
+DWD 的 `count(*)` 必须等于 **196046**，`sum(amount)` 必须等于 **45550615.01**。
 差一条都说明链路有问题。而 ODS 的 `count(*)` 是 **200600** —— 两者不同是**故意的**，
-详见 `docs/指标口径.md` §2。
+中间经过了「拦截 3979 → 去重 575」两步，详见 `docs/指标口径.md` §2 和 §2.1。
+
+> ⚠️ 这组数字依赖 `msg_seq` 的确定性合并规则（Paimon `sequence.field`）。
+> 没有它，同样的数据重跑两次，`paid_orders` 会差 1、金额会差几十块 ——
+> 因为 93 组内容有差异的重复消息会 hash 到不同分区，谁赢取决于处理时序。
+> 这条坑的完整分析见 `docs/指标口径.md` §2.2。
 
 ## 已跑通的实测：pandas vs Spark（不需要 Docker）
 
 这是唯一一份**真数字**，面试可以直接用。完整分析见 `docs/引擎对比.md` §2.5。
 
 ```powershell
-# 0) 数据已经在了？不在就先造（约 30 秒，产出 200MB）
+# 0) 数据已经在了？不在就先造（约 40 秒，400MB CSV）
 python datagen\gen_ecommerce.py
 python scripts\make_samples.py      # 顺带更新仓库里的小样本
 
 # 1) 先确认清洗逻辑对不对（不依赖任何中间件）
 python scripts\local_check.py
 
-# 2) 规模曲线：1x / 20x / 200x，三个核数档
+# 2) 时区口径对照实验：量出「统一按本地时间解析」的代价
+python scripts\tz_experiment.py
+
+# 3) 规模曲线：1x / 20x / 200x，三个核数档
 python scripts\scale_curve.py --scales 1,20,200 --repeat 3 --cores 4,16,32
 
-# 3) Spark 真实冷启动（每次开新 python 进程，JVM 真重启）
+# 4) Spark 真实冷启动（每次开新 python 进程，JVM 真重启）
 python scripts\cold_start.py
 ```
 
-结果（32 核机器，pyspark 4.1.2）：
+结果（32 核机器，pyspark 4.1.2，2026-11-30 实测）：
 
-| 倍数 | 行数 | 文件 | pandas 读+聚合 | Spark 读+聚合 | 谁快 |
-|---|---|---|---|---|---|
-| 1x | 196,034 | 5.9 MB | **0.24s** | 0.307s | pandas 快 1.8× |
-| 20x | 3,920,680 | 113.2 MB | 2.73s | **0.382s** | Spark 快 5.9× |
-| 200x | 39,206,800 | 1131.3 MB | 31.70s | **0.939s** | **Spark 快 30.8×** |
+| 倍数 | 行数 | 文件 | pandas 读+聚合 | Spark 读+聚合 | Spark 端到端 | 谁快 |
+|---|---|---|---|---|---|---|
+| 1x | 196,046 | 5.6 MB | **0.13s** | 0.243s | 0.32s | pandas 快 2.5× |
+| 20x | 3,920,920 | 107.0 MB | 2.34s | **0.307s** | 0.38s | Spark 快 6.2× |
+| 200x | 39,209,200 | 1069.5 MB | 31.32s | **0.900s** | 0.98s | **Spark 快 32×** |
 
-外加冷启动中位数 **9.24s**（JVM 5.47s + 首次查询 3.76s）。
+外加冷启动端到端中位数 **8.52s**（JVM+context 5.02s + 首次查询 3.59s）。
+200x 的核数明细：`local[4]` 1.261s / `local[16]` **0.900s** / `local[32]` 1.217s。
 
 > **一句话结论（能背下来）**：
-> 20 万行时 pandas 快 38 倍（Spark 全是启动开销），
-> 3920 万行时 Spark 快 30.8 倍（pandas 单线程读 1.1GB）。
+> 20 万行时 pandas 快 65 倍（Spark 全是启动开销），
+> 3920 万行时 Spark 快 32 倍（pandas 单线程读 1.07 GB）。
 > 交叉点在 19.6 万 ~ 392 万行之间。
 > **「Spark 比 pandas 快」这句话，缺了数据量前提就是错的。**
+> 另外 32 核机器上 `local[32]` 反而比 `local[16]` 慢 35% ——
+> 并行度超过分片数就是纯调度开销。
 >
 > ⚠️ 副作用：`datagen/out/scaled/` 会占 1.6 GB（x200 那个单文件 1.1 GB）。
 > 已被 `.gitignore` 排除，但占硬盘。不想留就 `rm -r datagen\out\scaled`，
@@ -180,15 +233,25 @@ python scripts\cold_start.py
 | Kafka (KRaft 单节点) | 1.5G | 不用 ZooKeeper，省一个容器 |
 | Flink JobManager | 1.5G | |
 | Flink TaskManager | 5G | 4 个 slot |
-| MinIO | 1G | 替代 HDFS/S3 |
+| SeaweedFS | 1G | 替代 HDFS/S3（MinIO 镜像已下架） |
 | ClickHouse | 6G | serving 层 |
 | 系统 + Docker 本身 | ~4G | |
 | **合计** | **~19G** | 32G 有余量，留给 IDE 和浏览器 |
 
 ## 常见问题
 
-**Q：为什么用 MinIO 不用 HDFS？**
-单机跑 HDFS 要 4~6G 且 NameNode 小文件问题会拖垮你。MinIO 兼容 S3 协议，Paimon/Spark/Flink 都支持，省内存。HDFS 的知识点靠八股补。
+**Q：为什么用 SeaweedFS，不用 MinIO 或 HDFS？**
+MinIO 在 2025 年撤销了公开镜像分发（Docker Hub 全部 tag 返回 `denied`、`dl.min.io` 返回 410），
+本地拉不到就用不了。SeaweedFS 同样是 S3 兼容的单进程服务，接口一样，
+Paimon / Flink / Spark 都认，内存只要 1G。
+至于 HDFS：单机跑要 4~6G 且 NameNode 小文件问题会拖垮你，知识点靠八股补就行。
+> 注意：SeaweedFS 的 S3 层默认是**宽松模式**，任意 access key 都能读写（本地练习够用，
+> 生产必须开真实身份校验）。这也解释了为什么 compose 里没配 `s3.config`。
+
+**Q：Kafka 宿主机端口为什么是 29092 而不是 9092？**
+KRaft 模式下 broker 要同时对外（宿主机）和对内（容器网络）可用。
+compose 里配了两个 listener：容器间走 `kafka:9092`，宿主机走 `localhost:29092`。
+如果你在宿主机上用 `localhost:9092` 连，会连不上 —— 那个端口在宿主机上没有映射。
 
 **Q：为什么不装 Doris？**
 Doris 单机 FE+BE 要 6~8G 且部署步骤多、容易卡住。ClickHouse 一条命令起来，1~2G 就能跑。**Serving 层的选型对比放到第 5 周做**，那时你已经能跑通主链路了。
@@ -197,17 +260,23 @@ Doris 单机 FE+BE 要 6~8G 且部署步骤多、容易卡住。ClickHouse 一�
 国内网络问题，配置 Docker Desktop 的 registry mirror（Settings → Docker Engine 里加 `registry-mirrors`）。或者把 `docker/.env` 里的 tag 换成你确定能拿到的版本 —— 版本号全集中在那一个文件里，改一处就够。
 
 **Q：`docker compose build` 卡在 curl 下 jar？**
-`docker/flink/Dockerfile` 从 Maven Central 拉 Paimon 和 Kafka connector。
+`docker/flink/Dockerfile` 从 Maven Central 拉 Paimon、Kafka connector、hadoop-client-api。
 外网不通的话，把 `docker/.env` 里的 `MAVEN_BASE` 改成阿里云镜像：
 ```
 MAVEN_BASE=https://maven.aliyun.com/repository/central
 ```
-还不行就手动下载这两个 jar 放到 `docker/flink/jars/`，然后改 Dockerfile 的 COPY 行
-（具体哪两个 jar 文件在 Dockerfile 里有注释写清）。
+还不行就手动下载这几个 jar 放到 `docker/flink/jars/`，然后改 Dockerfile 的 COPY 行
+（具体哪几个 jar 文件在 Dockerfile 里有注释写清）。
 
 **Q：启动后 Flink 报 `No FileSystem for scheme: s3`？**
 Dockerfile 里复制 `flink-s3-fs-hadoop` 那一步没成功。
 进容器确认：`docker compose exec flink-jobmanager ls /opt/flink/lib | grep s3`。
+
+**Q：启动后 Paimon 报 `ClassNotFoundException: org.apache.hadoop.hdfs.HdfsConfiguration`？**
+`hadoop-client-api-3.3.4.jar` 没进 `/opt/flink/lib`。
+这是 Paimon 的硬依赖 —— `HadoopUtils.getHadoopConfiguration()` 里**无条件** `new HdfsConfiguration()`，
+跟你的 warehouse 是 `s3://` 还是 `s3a://` 无关。
+确认：`docker compose exec flink-jobmanager ls /opt/flink/lib | grep hadoop`。
 没有就是 build 时镜像里 `/opt/flink/opt/` 路径变了，去 `docker/flink/Dockerfile` 里
 把 `ls /opt/flink/opt/flink-s3-fs-hadoop-*.jar` 改成你那个版本的实际路径。
 
