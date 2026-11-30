@@ -20,6 +20,7 @@ bigdata-interview-project/
 ├── datagen/
 │   ├── gen_ecommerce.py        # 造数（已跑通，产出 20 万订单）
 │   ├── clean_lib.py            # 清洗逻辑唯一实现（造数和对账共用，避免两套口径）
+│   ├── samples/                # 小样本各 50~300 行（进仓库，只为看数据长什么样）
 │   └── out/                    # 生成的 CSV + _ground_truth.json（gitignore）
 ├── docker/
 │   ├── .env                    # 镜像 tag / 端口集中管理，换版本只改这里
@@ -35,6 +36,7 @@ bigdata-interview-project/
 │   ├── csv_to_jsonl.py         # CSV → JSONL，供 Kafka 生产者回放
 │   ├── replay_to_kafka.ps1     # 把 JSONL 打进 Kafka topic
 │   ├── local_check.py          # 【无需 Docker】用 pandas 走一遍清洗逻辑并对账
+│   ├── make_samples.py         # 从 out/ 截小样本到 samples/（改完造数脚本要重跑）
 │   ├── scale_curve.py          # 【已跑通】pandas vs Spark 规模曲线，可扫核数
 │   ├── cold_start.py           # 【已跑通】Spark 真实冷启动（每样本开新进程）
 │   ├── bench_local.py          # 【已跑通】Spark local[N] 并行度扫描
@@ -130,7 +132,11 @@ DWD 的 `count(*)` 必须等于 **196034**，`sum(amount)` 必须等于 **455492
 这是唯一一份**真数字**，面试可以直接用。完整分析见 `docs/引擎对比.md` §2.5。
 
 ```powershell
-# 1) 先确认数据在（不依赖任何中间件）
+# 0) 数据已经在了？不在就先造（约 30 秒，产出 200MB）
+python datagen\gen_ecommerce.py
+python scripts\make_samples.py      # 顺带更新仓库里的小样本
+
+# 1) 先确认清洗逻辑对不对（不依赖任何中间件）
 python scripts\local_check.py
 
 # 2) 规模曲线：1x / 20x / 200x，三个核数档
