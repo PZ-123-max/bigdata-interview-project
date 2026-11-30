@@ -241,6 +241,16 @@ def dirty_up(clean: pd.DataFrame) -> pd.DataFrame:
     df["paid_at"] = [fmt_paid(v, r) for v, r in zip(df["paid_at"], df["source_system"])]
 
     df["ingest_time"] = df["ingest_time"].dt.strftime("%Y-%m-%d %H:%M:%S")
+
+    # 9) 消息序号（模拟 Kafka offset / 上游版本号）
+    #    为什么必须有这一列：600 个重复 order_id 里有 93 组两条内容不一致，
+    #    而这两条会被 hash 到不同 Kafka 分区 —— 分区之间没有顺序保证，
+    #    所以「主键表 last-write-wins」在分布式下是**不确定**的（实测差 1 单、37.64 元）。
+    #    msg_seq 在 shuffle 之前赋值，代表真实的上游产生顺序；
+    #    DWD 侧配 Paimon 的 'sequence.field'='msg_seq'，合并就按这个字段走，
+    #    与消息到达顺序无关 —— 这才是确定性。典型的「别把正确性押在存储引擎的写入顺序上」。
+    df["msg_seq"] = np.arange(len(df))
+
     return df.sample(frac=1.0, random_state=SEED).reset_index(drop=True)
 
 
@@ -260,7 +270,8 @@ def ground_truth(dirty: pd.DataFrame) -> dict:
            "period": [str(START.date()), str((START + pd.Timedelta(days=DAYS - 1)).date())]}
     out.update(stats)
     out["note"] = ("DWD 表 count(distinct order_id) 应等于 valid_orders；"
-                   "sum(amount) 应等于 gmv_valid。dup_rows_dropped 是去重丢掉的重复行数。")
+                   "sum(amount) 应等于 gmv_valid。来自 200600 条消息 = "
+                   "3979 条拦截 + 196621 条解析成功 - 575 条去重 + ... 见 clean_lib 文件头。")
     return out
 
 

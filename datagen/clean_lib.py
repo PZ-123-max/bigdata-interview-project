@@ -14,10 +14,18 @@
 清洗规则（每条都对应一个真实坑）：
   R1 时间格式          三种格式混用，靠「有没有 +08:00」判断时区语义
   R2 金额解析          去掉 ¥ 前缀；负数保留（是退款冲正，不是脏数据）
-  R3 去重              按 order_id 去重，保留首次出现
-  R4 空主键隔离        user_id 为空的行不进 DWD，但也不能直接丢，落到脏数据侧
+  R3 空主键隔离        user_id 为空的行不进 DWD，但也不能直接丢，落到脏数据侧
+  R4 去重              先拦截、后去重；按 (dt, order_id) 保留最后一条
   R5 状态矛盾           status=PAID 但 paid_at 为空 → 标记不剔除（口径问题，不是数据问题）
   R6 迟到数据           按 created_at 分区，不看 ingest_time
+
+⚠️ R3 与 R4 的先后顺序是一个**口径决策**，不是实现细节。
+   早先的版本是「先去重、后拦截」（按 order_id 保留首条），跑 Flink 时发现与
+   Paimon 主键表对不上，差 12 单。原因：600 个重复 order_id 里有 12 单是
+   「第一条脏（user_id 为空）、第二条干净」——先去重会把脏的首条留下、整单被丢；
+   而 Paimon 主键表是「脏的进 rejected、干净的最后写入胜出」，这 12 单会被救回来。
+   现在的顺序（先拦截、后去重、keep=last）与 Paimon 主键表 last-write-wins 语义一致，
+   两边才能真正对上。详见 docs/指标口径.md「去重时机」一节。
 """
 from __future__ import annotations
 
@@ -86,16 +94,14 @@ def clean_orders(dirty: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]
     # ---- R2 金额
     df["amount_num"] = [parse_amount(v) for v in df["amount"]]
 
-    # ---- R4 主键
+    # ---- R3 主键
     df["user_id"] = pd.to_numeric(df["user_id"], errors="coerce")
 
-    # ---- R3 去重（按订单号，保留第一次出现）
-    before = len(df)
-    df = df.drop_duplicates(subset=["order_id"], keep="first").copy()
-    stats["dup_rows_dropped"] = int(before - len(df))
-    stats["distinct_order_id"] = int(df["order_id"].nunique())
+    # ---- 消息版本号：必须是数值，否则按字符串排序会得到 "10" < "9" 的错误顺序
+    if "msg_seq" in df.columns:
+        df["msg_seq"] = pd.to_numeric(df["msg_seq"], errors="coerce")
 
-    # ---- 拦截规则
+    # ---- R4 拦截规则（先拦截，再去重 —— 顺序见文件头说明）
     bad_user = df["user_id"].isna()
     bad_amount = df["amount_num"].isna()
     bad_ts = df["created_at_ts"].isna()
@@ -106,11 +112,30 @@ def clean_orders(dirty: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]
     df.loc[bad_ts, "reject_reason"] += "created_at_unparseable;"
 
     dirty_side = df[df["reject_reason"] != ""].copy()
-    dwd = df[df["reject_reason"] == ""].copy()
+    parsed_ok = df[df["reject_reason"] == ""].copy()
+
+    # ---- 分区字段先算出来，因为去重键包含 dt
+    parsed_ok["dt"] = parsed_ok["created_at_ts"].dt.strftime("%Y-%m-%d")
+
+    # ---- R4 去重（按 (dt, order_id)，保留 msg_seq 最大的一条 = 上游版本号最大的）
+    #      为什么用 msg_seq 而不是 keep='last'：CSV/Kafka 里的行顺序是随机的（还被 shuffle 过），
+    #      keep='last' 等价于「谁最后被读到」，换个分区、换个并发就变了。
+    #      msg_seq 是上游产生的单调序号，与投递顺序无关，才是确定性的版本依据。
+    #      对应 Flink 侧的 Paimon 'sequence.field' = 'msg_seq'。
+    before = len(parsed_ok)
+    if "msg_seq" in parsed_ok.columns:
+        parsed_ok = parsed_ok.sort_values("msg_seq", kind="mergesort")
+    dwd = parsed_ok.drop_duplicates(subset=["dt", "order_id"], keep="last").copy()
+    stats["parsed_ok_rows"] = int(before)
+    stats["dedup_after_clean"] = int(before - len(dwd))
+    stats["valid_orders"] = int(len(dwd))
+    stats["distinct_order_id"] = int(dwd["order_id"].nunique())
+    stats["gmv_valid"] = round(float(dwd["amount_num"].sum()), 2)
 
     stats["rejected_rows"] = int(len(dirty_side))
-    stats["valid_orders"] = int(len(dwd))
-    stats["gmv_valid"] = round(float(dwd["amount_num"].sum()), 2)
+
+    # 脏数据行数不受去重影响（脏的都在 dwd 之前被摘走了），如果入参没脏行则两边相等
+    dirty_side["dt"] = dirty_side["created_at_ts"].dt.strftime("%Y-%m-%d")
 
     # ---- R5 状态矛盾：不剔除，单独计数（口径问题）
     paid_mask = dwd["status"].eq("PAID")
@@ -130,5 +155,4 @@ def clean_orders(dirty: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]
     stats["skew_top1_product"] = int(vc.index[0])
     stats["skew_top1_ratio"] = round(float(vc.iloc[0] / len(dwd)), 4)
 
-    dwd["dt"] = dwd["created_at_ts"].dt.strftime("%Y-%m-%d")
     return dwd, dirty_side, stats
