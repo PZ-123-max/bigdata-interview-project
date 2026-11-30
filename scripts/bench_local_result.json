@@ -1,0 +1,79 @@
+{
+  "host": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "python": "3.13.5",
+    "machine": "AMD64",
+    "cpu_count_logical": 32,
+    "pyspark": "4.1.2",
+    "pandas": "2.2.3"
+  },
+  "runs": [
+    {
+      "engine": "pandas",
+      "rows": 196034,
+      "cold_read_s": 0.172,
+      "agg_median_s": 0.0131,
+      "agg_min_s": 0.0118,
+      "agg_max_s": 0.0153,
+      "n_days": 61,
+      "gmv": 45549212.17
+    },
+    {
+      "engine": "spark local[1]",
+      "rows": 196034,
+      "session_start_s": 4.82,
+      "cache_fill_s": 1.999,
+      "agg_median_s": 0.1985,
+      "agg_min_s": 0.1712,
+      "agg_max_s": 0.9597,
+      "n_days": 61,
+      "gmv": 45549212.17
+    },
+    {
+      "engine": "spark local[2]",
+      "rows": 196034,
+      "session_start_s": 0.08,
+      "cache_fill_s": 0.675,
+      "agg_median_s": 0.1536,
+      "agg_min_s": 0.1364,
+      "agg_max_s": 0.2594,
+      "n_days": 61,
+      "gmv": 45549212.17
+    },
+    {
+      "engine": "spark local[4]",
+      "rows": 196034,
+      "session_start_s": 0.08,
+      "cache_fill_s": 0.614,
+      "agg_median_s": 0.1301,
+      "agg_min_s": 0.1161,
+      "agg_max_s": 0.2532,
+      "n_days": 61,
+      "gmv": 45549212.17
+    }
+  ],
+  "cold_start": {
+    "engine": "spark local[2] 全新进程冷启动",
+    "agg_median_s": 9.24,
+    "samples": [
+      {
+        "session_s": 5.44,
+        "first_query_s": 3.76,
+        "total_s": 9.2,
+        "gmv": 45549212.17
+      },
+      {
+        "session_s": 5.47,
+        "first_query_s": 3.8,
+        "total_s": 9.27,
+        "gmv": 45549212.17
+      },
+      {
+        "session_s": 5.49,
+        "first_query_s": 3.75,
+        "total_s": 9.24,
+        "gmv": 45549212.17
+      }
+    ]
+  }
+}
