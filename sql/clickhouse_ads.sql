@@ -1,0 +1,199 @@
+-- =============================================================================
+-- clickhouse_ads.sql  ——  把 DWD 灌进 ClickHouse + ADS 查询手册
+-- =============================================================================
+-- 表结构在 docker/clickhouse/init/01_schema.sql（容器首次启动自动建）。
+-- 这个文件是「日常用」的：怎么灌数、怎么查、每个查询在讲什么。
+--
+-- 执行方式（在宿主机上，不要在容器里，因为要传本地文件）：
+--   $env:CH = "docker compose -f D:\deepseek工作区\bigdata-interview-project\docker\docker-compose.yml"
+--   Invoke-Expression "$CH exec -T clickhouse clickhouse-client --query 'SELECT 1'"
+-- =============================================================================
+
+
+-- =============================================================================
+-- 第一部分：灌数
+-- =============================================================================
+-- 场景 A：走通了 Flink 链路 —— 用 Flink 把 Paimon dwd_orders 写到 ClickHouse。
+--        需要 flink-connector-jdbc + clickhouse JDBC driver（还要再改 Dockerfile）。
+--        第 3 周做这个，急不来。
+--
+-- 场景 B：先不过 Flink，直接把 pandas 产出的 parquet 灌进来，先把看板点亮。
+--        这是第 1~2 周的路线，也是最快的正反馈。
+--
+-- 场景 B 的命令（PowerShell）：
+--
+--   # 1) 建表（如果 init 脚本没跑到，手动补一次）
+--   Get-Content .\docker\clickhouse\init\01_schema.sql -Raw |
+--     docker compose -f .\docker\docker-compose.yml exec -T clickhouse `
+--       clickhouse-client --multiquery
+--
+--   # 2) 把 parquet 搬进容器再灌（CH 的 client 读不了宿主机路径）
+--   docker cp .\datagen\out\dwd_orders.parquet lake-clickhouse:/tmp/dwd_orders.parquet
+--
+--   docker compose -f .\docker\docker-compose.yml exec -T clickhouse `
+--     clickhouse-client --query "INSERT INTO ads.dwd_orders FORMAT Parquet" `
+--     < .\datagen\out\dwd_orders.parquet
+--
+--   # 注意：INSERT ... FORMAT Parquet 是「按列位置」映射的，不是按列名！
+--   # 所以 local_check.py 里把列顺序固定成了：
+--   #   order_id, user_id, product_id, quantity, amount, status,
+--   #   source_system, dt, created_at, paid_at
+--   # 这个顺序和建表顺序一致，改任何一个都要同步改另一个。
+--
+--   # 3) 验证
+--   docker compose -f .\docker\docker-compose.yml exec clickhouse `
+--     clickhouse-client --query "SELECT count() FROM ads.dwd_orders"
+--   # 期望 196034
+--
+--   # 4) 重启物化视图（灌数前 MV 是空的，灌完会自动填充；
+--   #    如果是覆盖写多批，先 TRUNCATE 再灌，避免重复累加）
+
+
+-- =============================================================================
+-- 第二部分：ADS 层查询（面试会问「你这个指标怎么算的」）
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- Q1 每日交易总览
+-- 讲点：AggregatingMergeTree 必须用 *Merge 读，用错函数不报错只给错数。
+-- -----------------------------------------------------------------------------
+-- SELECT
+--     dt,
+--     countMerge(order_cnt)   AS orders,
+--     sumMerge(gmv)           AS gmv,
+--     countMerge(paid_cnt)    AS paid_orders,
+--     sumMerge(paid_gmv)      AS paid_gmv,
+--     uniqMerge(buyer_cnt)    AS buyers,
+--     round(sumMerge(gmv) / nullIf(countMerge(order_cnt), 0), 2) AS avg_order_value
+-- FROM ads.ads_daily_trade
+-- GROUP BY dt
+-- ORDER BY dt;
+
+
+-- -----------------------------------------------------------------------------
+-- Q2 GMV 的三种口径，差多少
+-- 讲点：这是「你懂不懂业务」的分水岭题。技术谁都会，口径对齐才是本事。
+-- -----------------------------------------------------------------------------
+-- SELECT
+--     sumMerge(gmv)      AS gmv_paid_status,     -- 只要 status='PAID' 就算
+--     sumMerge(paid_gmv) AS gmv_verified,        -- 还要 paid_at 非空
+--     sumMerge(gmv) - sumMerge(paid_gmv) AS gap  -- 这 114 万就是口径分歧
+-- FROM ads.ads_daily_trade;
+--
+-- 追问预案：「退款算不算 GMV？」
+--   答：分场景。交易额（GMV）通常含退款，因为它是"下单金额"；
+--       营业收入（Revenue）必须扣退款和优惠券。
+--       我们这份数据 REFUND 状态金额合计 2,299,473.42，
+--       所以 GMV 和 Revenue 差 230 万，报数时必须说清报的是哪个。
+
+
+-- -----------------------------------------------------------------------------
+-- Q3 次日留存
+-- 讲点：分母定义。「新增用户」有四种定义（注册/首访/首单/首付款），
+--       四个人能报出四个留存率。选一个并说明理由，比算出数字更重要。
+-- -----------------------------------------------------------------------------
+-- WITH first AS (
+--     SELECT user_id, first_dt FROM ads.ads_user_first_order
+-- ),
+-- act AS (
+--     SELECT DISTINCT user_id, dt FROM ads.dwd_orders WHERE status = 'PAID'
+-- )
+-- SELECT
+--     f.first_dt                                        AS cohort_dt,
+--     count(DISTINCT f.user_id)                         AS new_users,
+--     count(DISTINCT a.user_id)                         AS d1_retained,
+--     round(count(DISTINCT a.user_id) / count(DISTINCT f.user_id), 4) AS d1_rate
+-- FROM first AS f
+-- LEFT JOIN act AS a
+--        ON f.user_id = a.user_id AND a.dt = f.first_dt + 1
+-- GROUP BY f.first_dt
+-- ORDER BY cohort_dt;
+
+
+-- -----------------------------------------------------------------------------
+-- Q4 拉链表区间查询
+-- 讲点：为什么不能直接查维表最新值。
+--   需求「9 月 15 日各等级用户数」→ 那天的等级可能和今天不同。
+--   查最新值 = 用今天的状态回答历史问题，是数仓最常见的"静默错误"。
+-- -----------------------------------------------------------------------------
+-- SELECT user_level, count() AS users
+-- FROM ads.dim_user_level_history
+-- WHERE start_time <= toDateTime('2026-09-15 23:59:59')
+--   AND end_time   >  toDateTime('2026-09-15 00:00:00')
+-- GROUP BY user_level
+-- ORDER BY users DESC;
+
+
+-- -----------------------------------------------------------------------------
+-- Q5 数据倾斜量化
+-- 讲点：面试问「你怎么知道有没有倾斜」，不要答"感觉慢"，
+--       要答"我看 key 的分布，最大 key 占比多少"。
+-- -----------------------------------------------------------------------------
+-- SELECT
+--     product_id,
+--     count() AS cnt,
+--     round(count() / (SELECT count() FROM ads.dwd_orders) * 100, 2) AS pct
+-- FROM ads.dwd_orders
+-- GROUP BY product_id
+-- ORDER BY cnt DESC
+-- LIMIT 10;
+-- 结果：第一名 712 单，占 0.36%，是第二名的 3 倍多。
+-- 20 万数据量下这点倾斜不算事；但如果放大到 20 亿，这个 key 就是瓶颈。
+-- 解法：加盐（key + 随机后缀）两阶段聚合，或 map-side join 广播小表。
+
+
+-- -----------------------------------------------------------------------------
+-- Q6 迟到数据的实际影响
+-- 讲点：watermark 设多久？不是拍脑袋，是看数据的真实迟到分布。
+-- -----------------------------------------------------------------------------
+-- SELECT
+--     multiIf(delay_min < 5,   '<5min',
+--             delay_min < 60,  '5-60min',
+--             delay_min < 1440,'1-24h',
+--             delay_min < 2880,'1-2d',
+--             '>2d') AS delay_bucket,
+--     count() AS cnt
+-- FROM (
+--     SELECT dateDiff('minute', created_at, now()) AS delay_min
+--     FROM ads.dwd_orders
+--     WHERE is_late = 1
+-- )
+-- GROUP BY delay_bucket
+-- ORDER BY cnt DESC;
+-- 结论：2% 的数据晚 1~5 天到。watermark 只能设到小时级，
+--       这些数据必然被丢 —— 所以必须配一个「按分区回刷」的补偿作业。
+--       这就是"流批一体"存在的真实理由，不是赶时髦。
+
+
+-- -----------------------------------------------------------------------------
+-- Q7 状态矛盾数据的金额影响（数据质量 → 业务影响，这条最能加分）
+-- -----------------------------------------------------------------------------
+-- SELECT
+--     is_contradiction,
+--     count()          AS cnt,
+--     round(sum(amount), 2) AS amount_sum,
+--     round(avg(amount), 2) AS avg_amount
+-- FROM ads.dwd_orders
+-- GROUP BY is_contradiction;
+-- 讲点：发现脏数据不是终点，要能算出"它影响了多少钱"。
+--       这个数字决定业务方愿不愿意停下来修。
+
+
+-- =============================================================================
+-- 第三部分：ClickHouse 使用的坑（每条都踩过）
+-- =============================================================================
+-- 1) *Merge 忘写：SELECT sum(gmv) 不报错，但返回的是「状态二进制」的和，
+--    数字看着像天文数字。看到异常大的值先怀疑这个。
+--
+-- 2) FINAL 用太多：ReplacingMergeTree 查最新值要加 FINAL，但它会全量合并，
+--    大表上能慢 10 倍。正确做法是查询里自己 GROUP BY 取最新，或者接受最终一致。
+--
+-- 3) JOIN 顺序：CH 的 JOIN 是右表进内存。小表必须放右边。
+--    写反了会直接 OOM。这条和 Hive/Spark 完全相反，最容易搞混。
+--
+-- 4) Decimal vs Float：金额一定用 Decimal(18,2)。
+--    Float64 在 2000 万级别累加会丢精度，对账时差几分钱，查一整天。
+--
+-- 5) Nullable 有代价：Nullable 列会多一个 null bitmap，查询慢 10~20%。
+--    只在真的需要区分「未知」和「空」时才用。
+--    我们的 paid_at 用 Nullable 是因为"未支付"和"支付时间为0"必须区分。
