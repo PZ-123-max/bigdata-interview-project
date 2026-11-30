@@ -43,7 +43,7 @@
 --   # 3) 验证
 --   docker compose -f .\docker\docker-compose.yml exec clickhouse `
 --     clickhouse-client --query "SELECT count() FROM ads.dwd_orders"
---   # 期望 196034
+--   # 期望 196046
 --
 --   # 4) 重启物化视图（灌数前 MV 是空的，灌完会自动填充；
 --   #    如果是覆盖写多批，先 TRUNCATE 再灌，避免重复累加）
