@@ -1,0 +1,26 @@
+# 默认：文本文件统一用 LF 存进仓库，Windows 上检出时转 CRLF
+* text=auto
+
+# 明确的文本类型（避免被当二进制，diff 能看）
+*.py    text eol=lf
+*.sql   text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.json  text eol=lf
+*.env   text eol=lf
+Dockerfile text eol=lf
+*.sh    text eol=lf
+
+# PowerShell 脚本必须是 CRLF，否则某些 Windows PowerShell 版本解析会出问题
+*.ps1   text eol=crlf
+
+# 二进制
+*.parquet binary
+*.png     binary
+*.jpg     binary
+*.zip     binary
+*.jar     binary
+
+# 让 GitHub 语言统计不要把这个项目算成 Jupyter Notebook
+*.ipynb linguist-documentation
