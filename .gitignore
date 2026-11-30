@@ -1,0 +1,26 @@
+# 生成的数据（体积大，且可以用 gen_ecommerce.py 复现）
+datagen/out/
+*.parquet
+*.csv
+!datagen/samples/*.csv
+orders.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Docker / 运行时
+docker/clickhouse/data/
+docker/minio-data/
+docker/kafka-data/
+*.log
+.flink/
+
+# IDE
+.vscode/
+.idea/
+*.swp
