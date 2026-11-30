@@ -31,7 +31,13 @@ CREATE TABLE IF NOT EXISTS ads.dwd_orders
 ENGINE = MergeTree
 PARTITION BY toYYYYMM(dt)
 ORDER BY (dt, order_id)
-TTL dt + INTERVAL 90 DAY
+-- TTL 必须留缓冲，不能写整数天。原因（实测踩过一次，见 docs/fixups/005-*）：
+--   Date 类型的列做 TTL 是按「当天 00:00:00」求值的，不是 23:59:59。
+--   toDate('2026-09-01') + INTERVAL 90 DAY = 2026-11-30 00:00:00，
+--   于是 2026-09-01 这一整天的数据在 11-30 凌晨就被判定过期、整批删除。
+--   实测灌 196,046 行只进 192,691（少 3,355 = 正好 09-01 那天）。
+-- 改 91 天等于多给一天缓冲，跨过「当天 00:00」这个坑。
+TTL dt + toIntervalDay(91)
 SETTINGS index_granularity = 8192;
 
 -- ------------------------------------------------ ADS 1：每日交易汇总（看板主表）
