@@ -19,6 +19,7 @@ venv/
 # Docker / 运行时
 docker/clickhouse/data/
 docker/minio-data/
+docker/seaweedfs-data/
 docker/kafka-data/
 *.log
 .flink/

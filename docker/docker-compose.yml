@@ -5,7 +5,7 @@
 #   docker compose up -d
 #   docker compose ps           # 等所有服务 healthy
 #
-# 内存预算（32G 机器）：Kafka 1.5G + Flink JM 1.5G + TM 5G + MinIO 1G + CH 6G ≈ 15G
+# 内存预算（32G 机器）：Kafka 1.5G + Flink JM 1.5G + TM 5G + SeaweedFS 1G + CH 6G ≈ 15G
 #
 # 端口有冲突时改 .env，不要改这个文件。
 
@@ -19,16 +19,30 @@ services:
     container_name: lake-kafka
     hostname: kafka
     ports:
-      - "9092:9092"
+      # 宿主机入口走 PLAINTEXT_HOST listener（29092），
+      # 因为 advertised 里写的是 localhost:29092，端口必须对上。
+      - "${KAFKA_PORT}:29092"
     environment:
       # KRaft 单节点：既是 broker 又是 controller
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      # ⚠️ 三个坑，都是实测踩出来的：
+      # 1) LISTENERS 不能写 0.0.0.0。Kafka 3.9 在格式化存储时会校验
+      #    「advertised.listeners 不能是不可路由的 0.0.0.0」，
+      #    而这个镜像没有写 LISTENERS 时会从 ADVERTISED 反推成 0.0.0.0，
+      #    于是启动直接抛 IllegalArgumentException。留空主机名即可：
+      #    PLAINTEXT://:9092 等价于监听所有网卡。
+      # 2) CONTROLLER 也必须出现在 ADVERTISED_LISTENERS 里，
+      #    否则 controller 侧拿不到地址，quorum 起不来。
+      # 3) 内部（broker 之间）用 PLAINTEXT://kafka:9092，
+      #    宿主机（你的 Windows）用 PLAINTEXT_HOST://localhost:29092。
+      #    两个 listener 各干各的活，别混用。
+      KAFKA_LISTENERS: PLAINTEXT://:9092,PLAINTEXT_HOST://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092,CONTROLLER://kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
@@ -50,47 +64,68 @@ services:
         limits:
           memory: 2g
 
-  # ------------------------------------------------------------------ MinIO
-  # 替代 HDFS：S3 兼容，省内存，Paimon / Spark / Flink 都认。
-  minio:
-    image: ${MINIO_IMAGE}
-    container_name: lake-minio
-    hostname: minio
-    command: server /data --console-address ":9001"
+  # ------------------------------------------------------- 对象存储 SeaweedFS
+  # 替代 HDFS / MinIO：S3 兼容，Paimon / Spark / Flink 都认。
+  #
+  # 为什么不是 MinIO：2025 年 MinIO 撤掉了公开镜像分发
+  #   - Docker Hub 的 minio/minio 全部 tag 返回 denied
+  #   - dl.min.io 二进制 410 Gone
+  #   - registry.min.io 要登录
+  # SeaweedFS 镜像还在正常分发，S3 API 实测可用（建桶 / 写 parquet / 读回）。
+  #
+  # 单进程 server 模式 = master + volume + filer + s3 全在一个容器里，
+  # 省内存也省得到处配 -master / -filer 地址。
+  seaweedfs:
+    image: ${SEAWEEDFS_IMAGE}
+    container_name: lake-seaweedfs
+    hostname: seaweedfs
+    command: >
+      server
+      -dir=/data
+      -s3
+      -s3.port=8333
+      -master.volumeSizeLimitMB=1024
     ports:
-      - "${MINIO_API_PORT}:9000"
-      - "${MINIO_UI_PORT}:9001"
-    environment:
-      MINIO_ROOT_USER: admin
-      MINIO_ROOT_PASSWORD: admin12345
+      - "${SEAWEED_S3_PORT}:8333"       # S3 API
+      - "${SEAWEED_FILER_PORT}:8888"    # filer 浏览 UI
+      - "${SEAWEED_MASTER_PORT}:9333"   # master 状态页
     volumes:
-      - minio-data:/data
+      - seaweedfs-data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      # 探 S3 API：返回 XML（200）就说明起来了
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8333/ >/dev/null || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 20s
+      start_period: 25s
     deploy:
       resources:
         limits:
           memory: 1g
 
-  # 一次性任务：建 warehouse 和 checkpoint 两个 bucket
-  minio-init:
-    image: ${MINIO_MC_IMAGE}
-    container_name: lake-minio-init
+  # 一次性任务：建 warehouse / checkpoints / dead-letter 三个 bucket
+  #
+  # 用 aws-cli 而不是 mc —— MinIO 的 mc 镜像拉不到了。
+  # SeaweedFS 的 S3 层是"宽松模式"：任意 access key/secret 都能读写，
+  # 不做身份校验。这对本地练习是好事（少一个配置项），但要记住
+  # 生产环境必须开 s3.config 配真实身份。
+  s3-init:
+    image: amazon/aws-cli:latest
+    container_name: lake-s3-init
     depends_on:
-      minio:
+      seaweedfs:
         condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: admin
+      AWS_SECRET_ACCESS_KEY: admin12345
+      AWS_DEFAULT_REGION: us-east-1
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 admin admin12345 &&
-      mc mb --ignore-existing local/warehouse &&
-      mc mb --ignore-existing local/checkpoints &&
-      mc mb --ignore-existing local/dead-letter &&
-      echo 'buckets ready' &&
-      mc ls local
+      for b in warehouse checkpoints dead-letter; do
+        aws --endpoint-url http://seaweedfs:8333 s3 mb s3://$$b || true;
+      done;
+      echo '--- buckets ---';
+      aws --endpoint-url http://seaweedfs:8333 s3 ls;
       "
     restart: "no"
 
@@ -112,7 +147,15 @@ services:
     ports:
       - "${FLINK_UI_PORT}:8081"
       - "6123:6123"
+    # 注意：environment 只能是 list 或 map 其中一种，不能混用。
+    # FLINK_PROPERTIES 会被镜像的 entrypoint 追加进 flink-conf.yaml，
+    # 所以必须整体作为「一个」环境变量传，写成 - | 块。
     environment:
+      # Flink 1.20 起 s3.access-key / s3.secret-key 已废弃，
+      # 改用标准 AWS_* 环境变量 —— Flink 的 s3 插件会读它们。
+      - AWS_ACCESS_KEY_ID=admin
+      - AWS_SECRET_ACCESS_KEY=admin12345
+      - AWS_REGION=us-east-1
       - |
         FLINK_PROPERTIES=
         jobmanager.rpc.address: flink-jobmanager
@@ -122,16 +165,12 @@ services:
         parallelism.default: 3
         state.backend.type: hashmap
         state.checkpoints.dir: s3://checkpoints/flink
-        s3.endpoint: http://minio:9000
+        s3.endpoint: http://seaweedfs:8333
         s3.path.style.access: true
-        s3.access-key: admin
-        s3.secret-key: admin12345
         execution.checkpointing.interval: 30s
         execution.checkpointing.mode: EXACTLY_ONCE
-        # 故意设小，方便你观察「checkpoint 变大 / 变慢」的现象
         execution.checkpointing.timeout: 10min
         state.checkpoints.num-retained: 3
-        # Web UI 上能看到反压
         taskmanager.network.memory.fraction: 0.15
         rest.flamegraph.enabled: true
     volumes:
@@ -139,7 +178,7 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-      minio-init:
+      s3-init:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8081/overview >/dev/null || exit 1"]
@@ -157,6 +196,9 @@ services:
       flink-jobmanager:
         condition: service_healthy
     environment:
+      - AWS_ACCESS_KEY_ID=admin
+      - AWS_SECRET_ACCESS_KEY=admin12345
+      - AWS_REGION=us-east-1
       - |
         FLINK_PROPERTIES=
         jobmanager.rpc.address: flink-jobmanager
@@ -165,10 +207,8 @@ services:
         parallelism.default: 3
         state.backend.type: hashmap
         state.checkpoints.dir: s3://checkpoints/flink
-        s3.endpoint: http://minio:9000
+        s3.endpoint: http://seaweedfs:8333
         s3.path.style.access: true
-        s3.access-key: admin
-        s3.secret-key: admin12345
         execution.checkpointing.interval: 30s
         taskmanager.network.memory.fraction: 0.15
     deploy:
@@ -185,8 +225,8 @@ services:
     hostname: clickhouse
     ports:
       - "${CLICKHOUSE_HTTP_PORT}:8123"
-      # 注意：CH 原生 TCP 默认 9000，会和 MinIO 的 API 端口撞，所以宿主机映射到 9100
-      - "9100:9000"
+      # 注意：CH 原生 TCP 默认 9000，会和 S3 的 9000 撞，所以宿主机映射到 9100
+      - "${CLICKHOUSE_TCP_PORT}:9000"
     environment:
       CLICKHOUSE_DB: ads
       CLICKHOUSE_USER: default
@@ -212,5 +252,5 @@ services:
 
 volumes:
   kafka-data:
-  minio-data:
+  seaweedfs-data:
   clickhouse-data:

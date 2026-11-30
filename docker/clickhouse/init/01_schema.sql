@@ -101,7 +101,13 @@ SELECT
     countState()                        AS order_cnt,
     sumState(o.amount)                  AS gmv
 FROM ads.dwd_orders AS o
-LEFT JOIN ads.dim_product AS p ON o.product_id = p.product_id
+-- ⚠️ 这里必须写 ANY LEFT JOIN，不能只写 LEFT JOIN。
+-- Join 引擎是用 Join(ANY, LEFT, product_id) 建的，严格度是 ANY；
+-- 而 ClickHouse 里裸写 LEFT JOIN 默认是 ALL 严格度。
+-- 两者不一致会直接报 Code: 264 INCOMPATIBLE_TYPE_OF_JOIN，
+-- 而且是在容器启动阶段炸，表现为 ClickHouse 容器 Exited(8)，
+-- 日志里只有一句 "Table 'ads.dim_product' has incompatible type of JOIN"。
+ANY LEFT JOIN ads.dim_product AS p ON o.product_id = p.product_id
 GROUP BY o.dt, p.category;
 
 -- --------------------------------------------- ADS 3：用户首单/复购（留存素材）
@@ -164,9 +170,9 @@ ORDER BY (user_id, start_time);
 --     sumMerge(gmv) - sumMerge(paid_gmv) AS gmv_contradiction_part
 -- FROM ads.ads_daily_trade;
 -- 结论要能说出来：口径不统一，同一个公司三个部门能报出三个 GMV。
--- 我们这份数据里：status=PAID 的金额合计 38,201,679.34，
--- 但 PAID 且有支付时间的只有 37,058,160.52，差 1,143,518.82 ——
--- 这 114 万就来自 4929 条「PAID 但 paid_at 为空」的矛盾数据。
+-- 我们这份数据里：status=PAID 的金额合计 38,202,753.18，
+-- 但 PAID 且有支付时间的只有 37,058,075.83，差 1,144,677.35 ——
+-- 这 114 万就来自 4930 条「PAID 但 paid_at 为空」的矛盾数据。
 -- 报给财务前必须先问清楚：状态和支付时间打架时，以哪个字段为准。
 
 -- 【3】次日留存（窗口函数 + 自关联）
@@ -201,5 +207,5 @@ ORDER BY (user_id, start_time);
 -- GROUP BY product_id
 -- ORDER BY cnt DESC
 -- LIMIT 10;
--- 第一名的 pct 约 0.36%（712/196034）。Spark 里如果按 product_id 分区，
+-- 第一名的 pct 约 0.36%（712/196046）。Spark 里如果按 product_id 分区，
 -- 这个 key 会比其他 key 大好几倍 —— 这就是倾斜的起点。
