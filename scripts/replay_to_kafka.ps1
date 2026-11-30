@@ -138,5 +138,6 @@ Write-Host @"
   - 小于期望 → Flink 作业在回放过程中才启动，前面那段没消费到。
               停掉作业，用 -RecreateTopic + 从 earliest-offset 重新来。
   - 大于期望 → 之前已经回放过一次，offset 没重置。这是"至少一次"的正常表现，
-              正好拿来讲 exactly-once：ODS 多出来，DWD 靠主键去重后仍等于 196034。
+              正好拿来讲 exactly-once：ODS 多出来，DWD 靠主键去重 + sequence.field
+              合并后仍等于 196046。
 "@ -ForegroundColor DarkGray

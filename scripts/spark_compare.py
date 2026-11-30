@@ -10,14 +10,18 @@ spark_compare.py —— Spark vs Flink 对比实验用的最小脚本
 
 两种数据源：
     --source local  读本机 Parquet（先 docker cp 出来），不需要外网
-    --source s3     直接读 MinIO 上的 Paimon 目录，需要 hadoop-aws 依赖
+    --source s3     读 SeaweedFS 上的 Paimon 目录，需要 hadoop-aws 依赖
+                    ⚠️ 本机实测未打通：pyspark 4.1.2 自带 hadoop 3.4.2，
+                    hadoop-aws 3.4.x 要 AWS SDK v2（370MB+），3.3.4 又和
+                    hadoop 3.4 的 fs.s3a.connection.timeout 解析不兼容。
+                    见 docs/引擎对比.md 的「已知坑」。
 
 用法：
     # 最省事：先准备本地数据
     python scripts/local_check.py                       # 产出 dwd_orders.parquet
     python scripts/spark_compare.py --source local --repeat 3
 
-    # 想读 MinIO（需要能联网下 hadoop-aws jar）
+    # 想读 SeaweedFS（需要能联网下 hadoop-aws jar）
     python scripts/spark_compare.py --source s3 --repeat 3
 
 第一次跑会下载 hadoop-aws 的 jar（约 200MB），要联网。
@@ -25,6 +29,7 @@ spark_compare.py —— Spark vs Flink 对比实验用的最小脚本
 from __future__ import annotations
 
 import argparse
+import json
 import statistics
 import sys
 import time
@@ -34,6 +39,19 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCAL = ROOT / "datagen" / "out" / "dwd_orders.parquet"
+GT_JSON = ROOT / "datagen" / "out" / "_ground_truth.json"
+
+
+def _expected_gmv() -> float:
+    """GMV 期望值只从 _ground_truth.json 读，不在代码里写死。
+
+    写死过两次都栽了：口径一变（keep=first → msg_seq sequence.field），
+    常量就过期，脚本开始误报 ❌。
+    """
+    return float(json.loads(GT_JSON.read_text(encoding="utf-8"))["gmv_valid"])
+
+
+EXPECTED_GMV = _expected_gmv()
 
 S3_PACKAGES = (
     "org.apache.hadoop:hadoop-aws:3.3.4,"
@@ -120,9 +138,9 @@ def main() -> int:
     print(f"\n中位数: {med:.2f}s   最快: {min(times):.2f}s   最慢: {max(times):.2f}s")
 
     # 这个 GMV 是"按月"还是"按天"？这里按 dt 分组，sum 后总合计
-    # 应该等于 45,549,212.17（全量）。对不上说明读到的数据不全，
-    # 或者 parquet 里的 amount 类型被读成了别的。
-    expected_gmv = 45_549_212.17
+    # 应该等于 _ground_truth.json 里的 gmv_valid（当前 45,550,615.01 / 196,046 行）。
+    # 对不上说明读到的数据不全，或者 parquet 里的 amount 类型被读成了别的。
+    expected_gmv = EXPECTED_GMV
     delta = abs(gmv - expected_gmv)
     if delta < 0.01:
         print(f"[PASS] GMV 与 _ground_truth.json 一致")

@@ -1,20 +1,20 @@
 [
   {
-    "session_s": 5.44,
-    "first_query_s": 3.76,
-    "total_s": 9.2,
-    "gmv": 45549212.17
+    "session_s": 7.41,
+    "first_query_s": 6.0,
+    "total_s": 13.42,
+    "gmv": 45550615.01
   },
   {
-    "session_s": 5.47,
-    "first_query_s": 3.8,
-    "total_s": 9.27,
-    "gmv": 45549212.17
+    "session_s": 4.88,
+    "first_query_s": 3.59,
+    "total_s": 8.47,
+    "gmv": 45550615.01
   },
   {
-    "session_s": 5.49,
-    "first_query_s": 3.75,
-    "total_s": 9.24,
-    "gmv": 45549212.17
+    "session_s": 5.02,
+    "first_query_s": 3.5,
+    "total_s": 8.52,
+    "gmv": 45550615.01
   }
 ]

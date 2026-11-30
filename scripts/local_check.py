@@ -79,13 +79,15 @@ def main() -> int:
     print("=" * 68)
     dwd, dirty_side, stats = clean_orders(dirty)
 
-    print(f"  去重丢弃          {stats['dup_rows_dropped']:>8,}")
-    print(f"  拦截进脏数据侧分区 {stats['rejected_rows']:>8,}")
-    print(f"  进入 DWD          {stats['valid_orders']:>8,}")
-    print(f"  GMV               {stats['gmv_valid']:>14,.2f}")
-    print(f"  已支付订单        {stats['paid_orders']:>8,}")
-    print(f"  已支付 GMV        {stats['paid_gmv']:>14,.2f}")
-    print(f"  状态矛盾（单列）  {stats['status_contradiction']:>8,}")
+    print(f"  原始重复行（全表）  {dup:>8,}")
+    print(f"  解析后行数          {stats['parsed_ok_rows']:>8,}")
+    print(f"  去重丢弃            {stats['dedup_after_clean']:>8,}")
+    print(f"  拦截进脏数据侧分区   {stats['rejected_rows']:>8,}")
+    print(f"  进入 DWD            {stats['valid_orders']:>8,}")
+    print(f"  GMV                 {stats['gmv_valid']:>14,.2f}")
+    print(f"  已支付订单          {stats['paid_orders']:>8,}")
+    print(f"  已支付 GMV          {stats['paid_gmv']:>14,.2f}")
+    print(f"  状态矛盾（单列）    {stats['status_contradiction']:>8,}")
 
     # ---------- 对账 ----------
     print("\n" + "=" * 68)
@@ -96,7 +98,8 @@ def main() -> int:
         ("valid_orders", stats["valid_orders"], gt["valid_orders"]),
         ("gmv_valid", round(stats["gmv_valid"], 2), round(gt["gmv_valid"], 2)),
         ("paid_orders", stats["paid_orders"], gt["paid_orders"]),
-        ("dup_rows_dropped", stats["dup_rows_dropped"], gt["dup_rows_dropped"]),
+        ("rejected_rows", stats["rejected_rows"], gt["rejected_rows"]),
+        ("dedup_after_clean", stats["dedup_after_clean"], gt["dedup_after_clean"]),
     ]
     ok = True
     for name, got, want in checks:

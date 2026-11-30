@@ -28,6 +28,19 @@ sys.stdout.reconfigure(encoding="utf-8")
 ROOT = Path(__file__).resolve().parent.parent
 PARQUET = ROOT / "datagen" / "out" / "dwd_orders.parquet"
 OUT_JSON = ROOT / "scripts" / "bench_local_result.json"
+GT_JSON = ROOT / "datagen" / "out" / "_ground_truth.json"
+
+
+def _expected_gmv() -> float:
+    """GMV 期望值从 _ground_truth.json 读，别硬编码。
+
+    历史教训：口径从 keep=first 改成 msg_seq + sequence.field 之后，
+    gmv 从 45549212.17 变成 45550615.01，写死的常量会让校验永远 ❌。
+    """
+    return float(json.loads(GT_JSON.read_text(encoding="utf-8"))["gmv_valid"])
+
+
+EXPECTED_GMV = _expected_gmv()
 
 
 # --------------------------------------------------------------------- pandas
@@ -207,15 +220,15 @@ def main() -> int:
             continue
         sess = f"{r['session_start_s']}s" if "session_start_s" in r else "—（无 JVM）"
         cache = f"{r['cache_fill_s']}s" if "cache_fill_s" in r else f"{r['cold_read_s']}s(IO)"
-        ok = "✅" if abs(r["gmv"] - 45549212.17) < 0.01 else "❌"
+        ok = "✅" if abs(r["gmv"] - EXPECTED_GMV) < 0.01 else "❌"
         print(f"| {r['engine']} | {r['rows']:,} 行 | {sess} | {cache} | "
               f"{r['agg_median_s']}s | {r['agg_min_s']}s | {ok} {r['gmv']:,.2f} |")
 
     print()
     if "cold_start" in results:
         c = results["cold_start"]
-        print(f"| {c['engine']} | 196,034 行（每次重启 JVM） | "
-              f"**{c['agg_median_s']}s 端到端** | — | — | — | ✅ 45,549,212.17 |")
+        print(f"| {c['engine']} | {c['rows']:,} 行（每次重启 JVM） | "
+              f"**{c['agg_median_s']}s 端到端** | — | — | — | ✅ {EXPECTED_GMV:,.2f} |")
         print()
     print(f"原始结果已写入 {OUT_JSON.relative_to(ROOT)}")
     return 0

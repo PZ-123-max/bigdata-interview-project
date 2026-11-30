@@ -33,8 +33,22 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "datagen" / "out" / "dwd_orders.parquet"
 SCALED_DIR = ROOT / "datagen" / "out" / "scaled"
 OUT_JSON = ROOT / "scripts" / "scale_curve_result.json"
+GT_JSON = ROOT / "datagen" / "out" / "_ground_truth.json"
 
-EXPECTED_GMV = 45_549_212.17
+
+def _read_expected_gmv() -> float:
+    """从 _ground_truth.json 读 GMV，避免硬编码跟着口径漂移。
+
+    历史教训：msg_seq + sequence.field 上线后 gmv 从 45549212.17 变成 45550615.01，
+    而这里曾经写死常量，导致基准脚本一直报 ❌。口径文件才是唯一真相。
+    """
+    try:
+        return float(json.loads(GT_JSON.read_text(encoding="utf-8"))["gmv_valid"])
+    except Exception as exc:  # noqa: BLE001
+        raise SystemExit(f"读不到 {GT_JSON} 的 gmv_valid：{exc}") from exc
+
+
+EXPECTED_GMV = _read_expected_gmv()
 
 
 def make_scaled(scale: int) -> Path:
