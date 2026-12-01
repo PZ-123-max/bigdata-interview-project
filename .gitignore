@@ -32,3 +32,6 @@ docker/kafka-data/
 # 提交信息临时文件（git commit -F 用，提交完立刻删；但总会忘一次）
 _msg*.txt
 _cmsg*.txt
+
+# 007 实验脚本按并行度自动生成的变体（007_skew_measure.py 运行时生成）
+sql/007_*.p*.sql
