@@ -1,0 +1,23 @@
+{
+  "job_id": "26879127e35498052e14aae4ad90955c",
+  "sql": "sql\\007_skew_ndv.sql",
+  "parallelism": 3,
+  "salts": 0,
+  "rows": 2006000,
+  "agg_busy_ms": [
+    1056.0,
+    195.0,
+    3244.0
+  ],
+  "src_busy_ms": [
+    2078.0,
+    2129.0,
+    2047.0
+  ],
+  "stage_s": 3.24,
+  "max_avg_ratio": 2.17,
+  "idle_subtasks": 0,
+  "verdict": "重度",
+  "read_done_s": 10.85,
+  "note": "busy=accumulateBusyTimeMs，vertex 级 {subtask}.accumulateBusyTimeMs"
+}

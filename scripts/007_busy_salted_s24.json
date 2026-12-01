@@ -1,0 +1,23 @@
+{
+  "job_id": "eb8735fff58a41aa49d86faa2c2d5f91",
+  "sql": "sql\\007_skew_stream_salted_s24.sql",
+  "parallelism": 3,
+  "salts": 0,
+  "rows": 2006000,
+  "agg_busy_ms": [
+    1257.0,
+    1532.0,
+    1061.0
+  ],
+  "src_busy_ms": [
+    3258.0,
+    3010.0,
+    3138.0
+  ],
+  "stage_s": 1.53,
+  "max_avg_ratio": 1.19,
+  "idle_subtasks": 0,
+  "verdict": "可忽略",
+  "read_done_s": 10.86,
+  "note": "busy=accumulateBusyTimeMs，vertex 级 {subtask}.accumulateBusyTimeMs"
+}
