@@ -1,0 +1,44 @@
+﻿feat(exp): 006 exactly-once 三组对照实验跑通 —— 难点在测量，不在实现
+
+800 万条数据，checkpoint 10s，消费到 ~50% 时 docker kill TaskManager。
+
+三组结果：
+  A Paimon append sink, EXACTLY_ONCE   8,024,647 -> 8,024,647   差 0
+  B Kafka      sink,    EXACTLY_ONCE   8,024,647 -> 8,024,647   差 0
+  C Kafka      sink,  AT_LEAST_ONCE    8,024,647 -> 9,835,334  +1,810,687 (+22.56%)
+三组恢复耗时 13.8 / 13.9 / 14.0 秒（restored=1，确实从快照恢复）。
+
+为什么值得单独一个 commit —— 验证过程比实现难一个数量级：
+1. 用 kafka-get-offsets 数输出会虚高。exactly-once 的 Kafka sink 走事务，
+   被 abort 的记录仍占 offset，只是对 read_committed 不可见。第一次跑
+   B 组得出 +14.7%，差点判定「exactly-once 没生效」；换 read_committed
+   重数后精确相等，而那 144 万条「对不上」的记录正是被回滚的事务。
+2. kafka-console-consumer.sh | wc -l 数不完：它逐条反序列化并打印，
+   800 万条 720 秒超时。换 kafka-consumer-perf-test.sh（只 fetch 不解析），
+   1000 万条 2.7 秒。
+3. lag=0 是假信号：consumer group 未注册时 describe 输出为空，累加得 0，
+   被判成「已消费完」。第一次实验在消费 13% 时就 kill 了。
+4. 清场只 cancel RUNNING 会漏掉卡在 RESTARTING 的僵尸作业，
+   它们继续往同名 topic 写，把下一轮实验污染成 +26.71%。
+
+实验设计的两个意外收获：
+- Paimon sink 在 API 层拒绝 AT_LEAST_ONCE（IllegalArgumentException:
+  Paimon sink currently only supports EXACTLY_ONCE checkpoint mode），
+  所以对照组只能换 Kafka sink。
+- Kafka sink 的 transaction.timeout.ms 默认 1 小时 > broker 上限 15 分钟，
+  必须显式压到 900000，否则作业卡 RESTARTING 无限重启。此坑只在
+  exactly-once 模式出现，at-least-once 不碰事务所以不会撞。
+
+新增：
+- sql/006_exactly_once.sql             Paimon 版实验 SQL
+- scripts/006_exactly_once_driver.py   Paimon 组自动化 driver
+- scripts/006b_control_kafka_sink.py   Kafka 组对照（含上述四个坑的注释）
+- scripts/gen_bulk_jsonl.py            造 N 倍 jsonl（200,600 条 45 秒就
+                                       跑完，来不及 kill，需 800 万条）
+- docs/fixups/006-exactly-once-kill-tm.md  复盘，含方案对比与面试预演
+
+同步更新：
+- docs/fixups/README.md      006 从「待跑」改为已完成
+- docs/复盘模板.md           收录表补 005/006，注明编号错位的历史
+- docs/面试讲述稿.md         删掉「别提前写」的 TODO，补入三组真数字
+- README.md                  复盘 4 篇 -> 6 篇，exactly-once 从待做 -> 已跑通
