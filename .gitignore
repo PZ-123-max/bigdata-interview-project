@@ -29,8 +29,6 @@ docker/kafka-data/
 .idea/
 *.swp
 
-# 提交信息临时文件
+# 提交信息临时文件（git commit -F 用，提交完立刻删；但总会忘一次）
 _msg*.txt
-
-# 提交信息临时文件
-_msg*.txt
+_cmsg*.txt
