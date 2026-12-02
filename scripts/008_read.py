@@ -203,7 +203,10 @@ def main() -> int:
             result["ratios"][q] = entry
         result["tables"] = tables
 
-    OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    # newline="\n" 是必需的：Windows 下 write_text 默认写 \r\n，
+    # 而 .gitattributes 要求 *.json 用 LF，否则每次提交都蹦 CRLF 警告。
+    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(result, ensure_ascii=False, indent=2))
     print(f"\n[JSON] {OUT.relative_to(ROOT)}")
     return 0
 
