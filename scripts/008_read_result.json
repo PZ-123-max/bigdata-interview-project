@@ -1,0 +1,80 @@
+{
+  "repeat": 3,
+  "note": "wall 含 sql-client JVM 启动(约6.5s)；job_ms 来自 Flink REST，只含作业执行",
+  "queries": {
+    "s008_few": {
+      "q1_count": {
+        "wall_median_s": 6.894,
+        "wall_samples": [
+          6.933,
+          6.8,
+          6.894
+        ],
+        "server_median_s": 2.14,
+        "server_samples_s": [
+          2.18,
+          2.14,
+          2.14
+        ]
+      },
+      "q2_sum": {
+        "wall_median_s": 7.156,
+        "wall_samples": [
+          7.085,
+          7.181,
+          7.156
+        ],
+        "server_median_s": 2.33,
+        "server_samples_s": [
+          2.29,
+          2.39,
+          2.33
+        ]
+      }
+    },
+    "s008_b240": {
+      "q1_count": {
+        "wall_median_s": 7.092,
+        "wall_samples": [
+          7.058,
+          7.113,
+          7.092
+        ],
+        "server_median_s": 2.23,
+        "server_samples_s": [
+          2.23,
+          2.24,
+          2.23
+        ]
+      },
+      "q2_sum": {
+        "wall_median_s": 7.393,
+        "wall_samples": [
+          7.416,
+          7.347,
+          7.393
+        ],
+        "server_median_s": 2.44,
+        "server_samples_s": [
+          2.44,
+          2.44,
+          2.45
+        ]
+      }
+    }
+  },
+  "ratios": {
+    "q1_count": {
+      "wall_ratio": 1.03,
+      "server_ratio": 1.04
+    },
+    "q2_sum": {
+      "wall_ratio": 1.03,
+      "server_ratio": 1.05
+    }
+  },
+  "tables": [
+    "s008_few",
+    "s008_b240"
+  ]
+}
