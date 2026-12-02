@@ -1,0 +1,318 @@
+{
+  "design": "拉丁方轮转，3 轮 × 3 表 × 3 查询，预热 1 次不计入",
+  "note": "每轮把档位顺序旋转一位，使每表在每个位置各出现一次，用位置交叉抵消缓存/预热顺序效应",
+  "orders": [
+    [
+      "s008_few",
+      "s008_many",
+      "s008_b240"
+    ],
+    [
+      "s008_many",
+      "s008_b240",
+      "s008_few"
+    ],
+    [
+      "s008_b240",
+      "s008_few",
+      "s008_many"
+    ]
+  ],
+  "raw": [
+    {
+      "table": "s008_few",
+      "query": "q1_count",
+      "wall_s": 5.52,
+      "server_s": 1.61,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q2_sum",
+      "wall_s": 5.59,
+      "server_s": 1.72,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q3_point",
+      "wall_s": 5.7,
+      "server_s": 1.82,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q1_count",
+      "wall_s": 5.65,
+      "server_s": 1.76,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q2_sum",
+      "wall_s": 5.81,
+      "server_s": 1.97,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q3_point",
+      "wall_s": 5.95,
+      "server_s": 1.97,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q1_count",
+      "wall_s": 5.56,
+      "server_s": 1.71,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q2_sum",
+      "wall_s": 5.68,
+      "server_s": 1.91,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q3_point",
+      "wall_s": 5.84,
+      "server_s": 1.96,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q1_count",
+      "wall_s": 5.59,
+      "server_s": 1.76,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q2_sum",
+      "wall_s": 5.77,
+      "server_s": 2.02,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q3_point",
+      "wall_s": 5.95,
+      "server_s": 1.96,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q1_count",
+      "wall_s": 5.53,
+      "server_s": 1.66,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q2_sum",
+      "wall_s": 5.88,
+      "server_s": 1.86,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q3_point",
+      "wall_s": 5.87,
+      "server_s": 1.87,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q1_count",
+      "wall_s": 5.49,
+      "server_s": 1.66,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q2_sum",
+      "wall_s": 5.78,
+      "server_s": 1.81,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q3_point",
+      "wall_s": 5.9,
+      "server_s": 1.91,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q1_count",
+      "wall_s": 5.62,
+      "server_s": 1.65,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q2_sum",
+      "wall_s": 5.83,
+      "server_s": 2.06,
+      "rc": 0
+    },
+    {
+      "table": "s008_b240",
+      "query": "q3_point",
+      "wall_s": 5.82,
+      "server_s": 1.91,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q1_count",
+      "wall_s": 5.59,
+      "server_s": 1.65,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q2_sum",
+      "wall_s": 5.77,
+      "server_s": 1.91,
+      "rc": 0
+    },
+    {
+      "table": "s008_few",
+      "query": "q3_point",
+      "wall_s": 5.9,
+      "server_s": 1.91,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q1_count",
+      "wall_s": 5.71,
+      "server_s": 1.76,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q2_sum",
+      "wall_s": 6.01,
+      "server_s": 1.97,
+      "rc": 0
+    },
+    {
+      "table": "s008_many",
+      "query": "q3_point",
+      "wall_s": 5.9,
+      "server_s": 2.06,
+      "rc": 0
+    }
+  ],
+  "summary": {
+    "s008_b240|q1_count": {
+      "n": 3,
+      "median": 1.66,
+      "min": 1.65,
+      "max": 1.71,
+      "samples": [
+        1.71,
+        1.66,
+        1.65
+      ]
+    },
+    "s008_few|q1_count": {
+      "n": 3,
+      "median": 1.65,
+      "min": 1.61,
+      "max": 1.66,
+      "samples": [
+        1.61,
+        1.66,
+        1.65
+      ]
+    },
+    "s008_many|q1_count": {
+      "n": 3,
+      "median": 1.76,
+      "min": 1.76,
+      "max": 1.76,
+      "samples": [
+        1.76,
+        1.76,
+        1.76
+      ]
+    },
+    "s008_b240|q2_sum": {
+      "n": 3,
+      "median": 1.91,
+      "min": 1.86,
+      "max": 2.06,
+      "samples": [
+        1.91,
+        1.86,
+        2.06
+      ]
+    },
+    "s008_few|q2_sum": {
+      "n": 3,
+      "median": 1.81,
+      "min": 1.72,
+      "max": 1.91,
+      "samples": [
+        1.72,
+        1.81,
+        1.91
+      ]
+    },
+    "s008_many|q2_sum": {
+      "n": 3,
+      "median": 1.97,
+      "min": 1.97,
+      "max": 2.02,
+      "samples": [
+        1.97,
+        2.02,
+        1.97
+      ]
+    },
+    "s008_b240|q3_point": {
+      "n": 3,
+      "median": 1.91,
+      "min": 1.87,
+      "max": 1.96,
+      "samples": [
+        1.96,
+        1.87,
+        1.91
+      ]
+    },
+    "s008_few|q3_point": {
+      "n": 3,
+      "median": 1.91,
+      "min": 1.82,
+      "max": 1.91,
+      "samples": [
+        1.82,
+        1.91,
+        1.91
+      ]
+    },
+    "s008_many|q3_point": {
+      "n": 3,
+      "median": 1.97,
+      "min": 1.96,
+      "max": 2.06,
+      "samples": [
+        1.97,
+        1.96,
+        2.06
+      ]
+    }
+  },
+  "ratio_b240_over_few": {
+    "q1_count": 1.006,
+    "q2_sum": 1.055,
+    "q3_point": 1.0
+  }
+}
