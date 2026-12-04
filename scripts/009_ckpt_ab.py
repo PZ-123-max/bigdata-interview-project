@@ -91,8 +91,10 @@ def main():
                       f"max={r['lat_max']}ms  ckpt={r['ckpt_med']}ms  bp={r['bp_max']:.0%}  "
                       f"le100={r['le_100']}/{r['produced']}")
 
+    # 显式 newline="\n"：Windows 下 write_text 默认写 CRLF，.gitattributes 要求 *.json 用 LF
     OUT.write_text(json.dumps({"rate": rate, "seconds": seconds, "runs": runs},
-                              ensure_ascii=False, indent=2), encoding="utf-8")
+                              ensure_ascii=False, indent=2),
+                   encoding="utf-8", newline="\n")
 
     print("\n" + "=" * 78)
     print(f"{'ckpt':>6} {'round':>6} {'rows/s':>10} {'p50lat':>8} {'maxlat':>8} "
