@@ -10,8 +10,8 @@
 |---|---|
 | `datagen/` 造数脚本 | 数据是你自己的，脏特征是**设计出来的**，能讲清每个坑为什么存在 |
 | `docs/指标口径.md` | 多数候选人从没想过「活跃用户」有五种定义 |
-| `docs/复盘模板.md` + `docs/fixups/` | ✅ **已有 8 篇真复盘**（Paimon 依赖 Hadoop / 去重时机 12 单 / msg_seq 不确定性 / 时区对照实验 / ClickHouse TTL 二次踩坑 / exactly-once 验证方法 / 倾斜加盐值不值 / 小文件存读代价） |
-| `docs/引擎对比.md` | ✅ **已有实测数字**（pandas vs Spark 规模曲线 §2.5 / Flink 流吞吐 §2.6 / 主键表代价 §3 / CH vs Paimon §4bis / 倾斜加盐 §4ter / 小文件存读 §4quater） |
+| `docs/复盘模板.md` + `docs/fixups/` | ✅ **已有 9 篇真复盘**（Paimon 依赖 Hadoop / 去重时机 12 单 / msg_seq 不确定性 / 时区对照实验 / ClickHouse TTL 二次踩坑 / exactly-once 验证方法 / 倾斜加盐值不值 / 小文件存读代价 / 压测里那 2 秒的税） |
+| `docs/引擎对比.md` | ✅ **已有实测数字**（pandas vs Spark 规模曲线 §2.5 / Flink 流吞吐 §2.6 / 主键表代价 §3 / CH vs Paimon §4bis / 倾斜加盐 §4ter / 小文件存读 §4quater / 阶梯压测 §4quinquies） |
 
 ## 目录结构
 
@@ -45,9 +45,9 @@ bigdata-interview-project/
 ├── docs/
 │   ├── 指标口径.md              # GMV 三口径、留存、时区、迟到数据
 │   ├── 复盘模板.md              # 踩坑记录模板 + 已收录清单
-│   ├── 引擎对比.md              # Q1~Q5 全部实测，含规模曲线、流吞吐、倾斜、小文件
+│   ├── 引擎对比.md              # Q1~Q6 全部实测，含规模曲线、流吞吐、倾斜、小文件、压测
 │   ├── 面试讲述稿.md            # 5 分钟讲述 + 追问清单
-│   └── fixups/                 # ✅ 8 篇真复盘（001~008）
+│   └── fixups/                 # ✅ 9 篇真复盘（001~009）
 └── README.md
 ```
 
@@ -61,11 +61,11 @@ bigdata-interview-project/
 | Docker 环境起来（5 容器） | ✅ 已跑通 |
 | 端到端 Flink 链路（Kafka→Paimon→SeaweedFS） | ✅ **已跑通**，全量 200,600 条，13 项对账逐项相等 |
 | 时区口径对照实验 | ✅ **已跑通**，`scripts/tz_experiment.py` |
-| 复盘文档 | ✅ **8 篇**（`docs/fixups/001~008`） |
-| **Q1~Q5 引擎对比** | ✅ **全部实测，无「待测」格子**（§2 六行含 Spark 读 Paimon / §2.6 流吞吐 / §3 主键表代价 / §4bis CH vs Paimon / §4ter 倾斜 / §4quater 小文件） |
+| 复盘文档 | ✅ **9 篇**（`docs/fixups/001~009`） |
+| **Q1~Q6 引擎对比** | ✅ **全部实测，无「待测」格子**（§2 六行含 Spark 读 Paimon / §2.6 流吞吐 / §3 主键表代价 / §4bis CH vs Paimon / §4ter 倾斜 / §4quater 小文件 / §4quinquies 压测） |
 | **exactly-once 演练（kill TM）** | ✅ **已跑通**，三组对照：8,024,647 → 精确相等 / at-least-once 多 1,810,687 条（+22.56%），恢复 14 秒。见 `docs/fixups/006` |
 | **小文件实验（存 vs 读）** | ✅ **已跑通**：240 次提交 → 598 个 data 文件 / 32 倍存储放大，读取只差 1~6%。见 `docs/fixups/008`（含三次测量、前两次结论相反的过程） |
-| 压测（大流量长时间） | ⬜ 待做 |
+| **阶梯压测（找拐点）** | ✅ **已跑通**：九档 1k→350k，拐点 ≈ **33.8 万行/秒**；顺带挖出「checkpoint 2 秒税」根因（并发 commit 硬编码 1s 退避），sink 并行度 3→1 使 checkpoint 2045ms→72ms。见 `docs/fixups/009` |
 
 ## 数据里的 9 个脏特征（每个都是面试考点）
 
