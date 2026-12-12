@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" font-family="-apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#4A6E96"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#B5543F"/>
+    </marker>
+  </defs>
+
+  <rect width="1000" height="560" fill="#FBFCFE"/>
+
+  <!-- 标题 -->
+  <text x="30" y="38" font-size="19" font-weight="600" fill="#1F3B63">电商交易实时湖仓 · 数据流向</text>
+  <text x="30" y="60" font-size="12" fill="#6B7785">200,600 条造出来的脏数据 → 可对账的 196,046 条干净订单 → 指标</text>
+
+  <!-- 阶段标注 -->
+  <g font-size="11" fill="#8A96A3" font-weight="600">
+    <text x="80" y="92" fill="#4A6E96">产生</text>
+    <text x="290" y="92" fill="#4A6E96">缓冲</text>
+    <text x="545" y="92" fill="#4A6E96">计算 + 湖仓存储</text>
+    <text x="870" y="92" fill="#4A6E96">服务</text>
+  </g>
+  <line x1="30" y1="100" x2="970" y2="100" stroke="#E3E8EF" stroke-width="1"/>
+
+  <!-- 1 造数 -->
+  <rect x="30" y="130" width="150" height="150" rx="10" fill="#EEF4FB" stroke="#B9CDE5" stroke-width="1.5"/>
+  <text x="45" y="155" font-size="13" font-weight="600" fill="#1F3B63">造数脚本</text>
+  <text x="45" y="176" font-size="11" fill="#44515F">gen_ecommerce.py</text>
+  <text x="45" y="196" font-size="11" fill="#44515F">SEED 固定，可复现</text>
+  <text x="45" y="216" font-size="11" fill="#44515F">9 类脏特征注入</text>
+  <text x="45" y="236" font-size="11" fill="#44515F">msg_seq 版本号</text>
+  <text x="45" y="262" font-size="11" font-weight="600" fill="#B5543F">200,600 条</text>
+
+  <line x1="180" y1="205" x2="253" y2="205" stroke="#4A6E96" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="188" y="197" font-size="10" fill="#6B7785">JSONL</text>
+
+  <!-- 2 Kafka -->
+  <rect x="255" y="130" width="150" height="150" rx="10" fill="#F0F7F2" stroke="#A8CDB4" stroke-width="1.5"/>
+  <text x="270" y="155" font-size="13" font-weight="600" fill="#1F3B63">Kafka 3.9</text>
+  <text x="270" y="176" font-size="11" fill="#44515F">topic: ods_orders</text>
+  <text x="270" y="196" font-size="11" fill="#44515F">3 分区 / KRaft</text>
+  <text x="270" y="216" font-size="11" fill="#44515F">200,600 条</text>
+  <text x="270" y="236" font-size="11" fill="#44515F">灌入耗时 1.77 s</text>
+  <text x="270" y="262" font-size="11" font-weight="600" fill="#B5543F">顺序不保证</text>
+
+  <line x1="405" y1="205" x2="508" y2="205" stroke="#4A6E96" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="415" y="197" font-size="10" fill="#6B7785">消费</text>
+
+  <!-- 3 Flink -->
+  <rect x="510" y="120" width="200" height="175" rx="10" fill="#FDF6EC" stroke="#E0C79A" stroke-width="1.5"/>
+  <text x="525" y="145" font-size="13" font-weight="600" fill="#1F3B63">Flink 1.20</text>
+  <text x="525" y="167" font-size="11" fill="#44515F">v_orders_parsed 解析</text>
+  <text x="525" y="185" font-size="10.5" fill="#6B7785">　时区三分支 / 金额去符号</text>
+  <text x="525" y="207" font-size="11" fill="#44515F">v_reject ／ v_valid 分流</text>
+  <text x="525" y="225" font-size="10.5" fill="#6B7785">　6 条清洗规则 R1–R6</text>
+  <text x="525" y="247" font-size="11" fill="#44515F">dwd_orders 主键表</text>
+  <text x="525" y="265" font-size="10.5" fill="#6B7785">　sequence.field = msg_seq</text>
+  <text x="525" y="284" font-size="11" font-weight="600" fill="#2E7D5B">EXACTLY_ONCE</text>
+
+  <line x1="710" y1="170" x2="778" y2="170" stroke="#4A6E96" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="712" y="162" font-size="10" fill="#6B7785">写</text>
+  <line x1="710" y1="255" x2="778" y2="255" stroke="#B5543F" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrowRed)"/>
+  <text x="712" y="247" font-size="10" fill="#B5543F">隔离</text>
+
+  <!-- 4 Paimon / SeaweedFS -->
+  <rect x="780" y="120" width="190" height="175" rx="10" fill="#F5F1FA" stroke="#C6B2DC" stroke-width="1.5"/>
+  <text x="795" y="145" font-size="13" font-weight="600" fill="#1F3B63">Paimon 0.9</text>
+  <text x="795" y="167" font-size="11" fill="#44515F">dwd_orders</text>
+  <text x="795" y="185" font-size="10.5" fill="#6B7785">　196,046 行 / GMV 45,550,615.01</text>
+  <text x="795" y="207" font-size="11" fill="#44515F">dwd_orders_rejected</text>
+  <text x="795" y="225" font-size="10.5" fill="#6B7785">　3,979 行 / 带 reject_reason</text>
+  <text x="795" y="247" font-size="11" fill="#44515F">ods_orders（append）</text>
+  <text x="795" y="265" font-size="10.5" fill="#6B7785">　200,600 行，故意留重复</text>
+  <text x="795" y="284" font-size="11" fill="#44515F">SeaweedFS S3 网关</text>
+
+  <!-- 下行到 ClickHouse -->
+  <line x1="682" y1="295" x2="682" y2="370" stroke="#4A6E96" stroke-width="1.8"/>
+  <line x1="682" y1="370" x2="828" y2="370" stroke="#4A6E96" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="600" y="388" font-size="10" fill="#6B7785">Parquet 直灌</text>
+
+  <!-- 5 ClickHouse -->
+  <rect x="680" y="395" width="290" height="130" rx="10" fill="#F2F7F9" stroke="#9EC2CE" stroke-width="1.5"/>
+  <text x="695" y="420" font-size="13" font-weight="600" fill="#1F3B63">ClickHouse 24.8 · ADS 层</text>
+  <text x="695" y="442" font-size="11" fill="#44515F">ads_daily_trade ／ ads_daily_category</text>
+  <text x="695" y="460" font-size="11" fill="#44515F">ads_user_first_order ／ dim_product</text>
+  <text x="695" y="478" font-size="11" fill="#44515F">dim_user_level_history（拉链表）</text>
+  <text x="695" y="500" font-size="11" font-weight="600" fill="#2E7D5B">4～46 ms（Paimon 1.2 s 的 1/200）</text>
+
+  <!-- 对账 -->
+  <rect x="30" y="395" width="290" height="130" rx="10" fill="#FFFFFF" stroke="#B9CDE5" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="45" y="420" font-size="13" font-weight="600" fill="#1F3B63">独立参考实现 · 对账</text>
+  <text x="45" y="442" font-size="11" fill="#44515F">clean_lib.py（pandas 单机版）</text>
+  <text x="45" y="460" font-size="11" fill="#44515F">不打补丁地重算同一口径</text>
+  <text x="45" y="478" font-size="11" fill="#44515F">13 项指标逐项比对</text>
+  <text x="45" y="500" font-size="11" font-weight="600" fill="#2E7D5B">全部相等 ✅</text>
+
+  <line x1="320" y1="460" x2="675" y2="460" stroke="#8A96A3" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="440" y="453" font-size="10" fill="#8A96A3">同一份数据，两套实现，false 掉就查</text>
+
+  <!-- 底部说明 -->
+  <text x="30" y="546" font-size="10.5" fill="#8A96A3">所有组件在单机 Docker Compose 里跑：Kafka 1g ／ Flink JM 1.6g + TM 5g ／ ClickHouse 6g ／ SeaweedFS 1g</text>
+</svg>
